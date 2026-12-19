@@ -23,13 +23,18 @@ export type RouteMapLine = {
 const tileSize = 256;
 const minZoom = 10;
 const maxZoom = 18;
+const maxLatitude = 85.0511287798066;
+
+function clampZoom(zoom: number) {
+  return Number.isFinite(zoom) ? Math.min(maxZoom, Math.max(minZoom, Math.round(zoom))) : 14;
+}
 
 function longitudeToTileX(lng: number, zoomLevel: number) {
   return ((lng + 180) / 360) * 2 ** zoomLevel;
 }
 
 function latitudeToTileY(lat: number, zoomLevel: number) {
-  const latitudeRadians = (lat * Math.PI) / 180;
+  const latitudeRadians = (Math.max(-maxLatitude, Math.min(maxLatitude, lat)) * Math.PI) / 180;
   return ((1 - Math.log(Math.tan(latitudeRadians) + 1 / Math.cos(latitudeRadians)) / Math.PI) / 2) * 2 ** zoomLevel;
 }
 
@@ -43,13 +48,16 @@ function tileYToLatitude(y: number, zoomLevel: number) {
 }
 
 function mapTileUrl(x: number, y: number, zoomLevel: number) {
-  return `https://tile.openstreetmap.org/${zoomLevel}/${x}/${y}.png`;
+  const count = 2 ** zoomLevel;
+  return `https://tile.openstreetmap.org/${zoomLevel}/${((x % count) + count) % count}/${y}.png`;
 }
 
 
 function isValidPoint(point: RouteMapPoint | null | undefined): point is RouteMapPoint {
   if (!point) return false;
-  return Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lng));
+  return typeof point.lat === "number" && typeof point.lng === "number"
+    && Number.isFinite(point.lat) && Number.isFinite(point.lng)
+    && Math.abs(point.lat) <= 90 && Math.abs(point.lng) <= 180;
 }
 
 function centerFor(points: RouteMapPoint[]) {
@@ -114,8 +122,8 @@ export function InteractiveRouteMap({
   const pointsKey = safeMarkers.map((marker) => `${marker.id}:${Number(marker.point.lat).toFixed(6)},${Number(marker.point.lng).toFixed(6)}`).join("|");
   const initialCenter = useMemo(() => centerFor(safeMarkers.map((marker) => marker.point)), [pointsKey]);
   const [center, setCenter] = useState(initialCenter);
-  const [zoom, setZoom] = useState(initialZoom);
-  const dragRef = useRef<{ x: number; y: number; center: RouteMapPoint } | null>(null);
+  const [zoom, setZoom] = useState(() => clampZoom(initialZoom));
+  const dragRef = useRef<{ pointerId: number; x: number; y: number; center: RouteMapPoint } | null>(null);
 
   useEffect(() => {
     setCenter(initialCenter);
@@ -140,7 +148,7 @@ export function InteractiveRouteMap({
           top: `calc(50% + ${(y - centerY) * tileSize}px)`,
         } as CSSProperties,
       };
-    }));
+    })).filter((tile) => tile.y >= 0 && tile.y < 2 ** zoom);
   }, [center, zoom]);
 
   function zoomBy(delta: number) {
@@ -153,21 +161,27 @@ export function InteractiveRouteMap({
   }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0 || dragRef.current) return;
     if ((event.target as HTMLElement).closest("button, a, input, textarea, select")) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    dragRef.current = { x: event.clientX, y: event.clientY, center };
+    dragRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, center };
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
     const drag = dragRef.current;
-    if (!drag) return;
+    if (!drag || drag.pointerId !== event.pointerId) return;
 
     const centerX = longitudeToTileX(drag.center.lng, zoom) - (event.clientX - drag.x) / tileSize;
     const centerY = latitudeToTileY(drag.center.lat, zoom) - (event.clientY - drag.y) / tileSize;
-    setCenter({ lat: tileYToLatitude(centerY, zoom), lng: tileXToLongitude(centerX, zoom) });
+    const longitude = tileXToLongitude(centerX, zoom);
+    setCenter({
+      lat: tileYToLatitude(Math.max(0, Math.min(2 ** zoom, centerY)), zoom),
+      lng: ((longitude + 180) % 360 + 360) % 360 - 180,
+    });
   }
 
   function onPointerUp(event: PointerEvent<HTMLDivElement>) {
+    if (dragRef.current?.pointerId !== event.pointerId) return;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     dragRef.current = null;
   }
@@ -179,6 +193,7 @@ export function InteractiveRouteMap({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onLostPointerCapture={() => { dragRef.current = null; }}
       onWheel={onWheel}
     >
       <div className="interactive-route-map-tiles" aria-hidden="true">
