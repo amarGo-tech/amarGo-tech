@@ -1,3 +1,4 @@
+import { deliveryPrice } from "../utils/delivery-pricing.js";
 import { ActorRole, OrderStatus, PaymentStatus } from "@prisma/client";
 import { appCache } from "@deliverhub/server-platform/cache/memory-cache";
 import {
@@ -20,9 +21,9 @@ const demoStoreSlug = "nomincart-public";
 const customerJwtExpiresInSeconds = 60 * 60 * 24 * 7;
 
 const deliveryRates = {
-  foot: { label: "Явган хүргэлт", base: 3600, perKm: 1400, perKg: 360, speedKmh: 4 },
-  bike: { label: "Мопед/дугуй", base: 5000, perKm: 1800, perKg: 280, speedKmh: 18 },
-  car: { label: "Машин", base: 8400, perKm: 2400, perKg: 220, speedKmh: 28 },
+  foot: { label: "Явган хүргэлт", speedKmh: 4 },
+  bike: { label: "Мопед/дугуй", speedKmh: 18 },
+  car: { label: "Машин", speedKmh: 28 },
 };
 
 function createHttpError(statusCode, message, code = "VALIDATION_ERROR") {
@@ -62,7 +63,9 @@ function distanceKm(from, to) {
   const lon1 = Number(from.longitude);
   const lat2 = Number(to.latitude);
   const lon2 = Number(to.longitude);
-  if (![lat1, lon1, lat2, lon2].every(Number.isFinite)) return 5.2;
+  if (![lat1, lon1, lat2, lon2].every(Number.isFinite)
+    || Math.abs(lat1) > 90 || Math.abs(lat2) > 90
+    || Math.abs(lon1) > 180 || Math.abs(lon2) > 180) return NaN;
 
   const earthRadiusKm = 6371;
   const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -136,7 +139,10 @@ function publicTimelineState(order, assignment, stepStatus) {
 
 function quoteDelivery({ distanceKmValue, weightKg, deliveryType }) {
   const rate = deliveryRates[deliveryType] ?? deliveryRates.bike;
-  const feeMnt = money(rate.base + distanceKmValue * rate.perKm + weightKg * rate.perKg);
+  const feeMnt = deliveryPrice(distanceKmValue, deliveryType);
+  if (feeMnt === null) {
+    throw createHttpError(400, "Хүргэлтийн байршил хэт хол байна. Хаяг, GPS байршлаа шалгана уу.", "DELIVERY_OUT_OF_RANGE");
+  }
   const etaMinutes = Math.max(12, Math.round((distanceKmValue / rate.speedKmh) * 60 + 10));
 
   return {

@@ -1,3 +1,4 @@
+import { deliveryPrice } from "../../shared/deliveryPricing";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { useRef } from "react";
@@ -726,10 +727,10 @@ const initialProducts: Product[] = [
   },
 ];
 
-const deliveryOptions: Array<{ id: DeliveryType; label: string; copy: string; base: number; perKm: number; perKg: number; speedKmh: number }> = [
-  { id: "foot", label: "Явган", copy: "Ойрын хүргэлтэд тохиромжтой", base: 3600, perKm: 1400, perKg: 360, speedKmh: 4 },
-  { id: "bike", label: "Мопед", copy: "Хамгийн хурдан сонголт", base: 5000, perKm: 1800, perKg: 280, speedKmh: 18 },
-  { id: "car", label: "Машин", copy: "Том захиалгад найдвартай", base: 8400, perKm: 2400, perKg: 220, speedKmh: 28 },
+const deliveryOptions: Array<{ id: DeliveryType; label: string; copy: string; speedKmh: number }> = [
+  { id: "foot", label: "Явган", copy: "Ойрын хүргэлтэд тохиромжтой", speedKmh: 4 },
+  { id: "bike", label: "Мопед", copy: "Хамгийн хурдан сонголт", speedKmh: 18 },
+  { id: "car", label: "Машин", copy: "Том захиалгад найдвартай", speedKmh: 28 },
 ];
 
 function formatMnt(value: number | string) {
@@ -1473,15 +1474,14 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const cartItemCount = Object.values(cart).reduce((sum, quantity) => sum + Math.max(0, quantity), 0);
   const latestOrderKey = tracking?.orderNo ?? orderHistory[0]?.orderNo ?? "";
   const unseenOrderCount = latestOrderKey && latestOrderKey !== seenOrderKey ? 1 : 0;
-  const weightKg = Math.round(selectedItems.reduce((sum, product) => sum + product.weightGrams * product.quantity, 0) / 100) / 10;
   const activeDelivery = deliveryOptions.find((option) => option.id === deliveryType) ?? deliveryOptions[0];
   const customerLocation = location ?? { latitude: 47.9212, longitude: 106.9186 };
   const km = distanceKm(storeLocation, customerLocation);
-  const deliveryFee = Math.round(activeDelivery.base + km * activeDelivery.perKm + weightKg * activeDelivery.perKg);
+  const deliveryFee = deliveryPrice(km, deliveryType);
   // Must match serviceFeeMnt in customer-service createCustomerOrder, otherwise
   // the QPay invoice bills more than this summary shows.
   const serviceFeeMnt = 500;
-  const checkoutTotal = subtotal + deliveryFee + serviceFeeMnt;
+  const checkoutTotal = subtotal + (deliveryFee ?? 0) + serviceFeeMnt;
   const etaMinutes = Math.max(12, Math.round((km / activeDelivery.speedKmh) * 60 + 10));
   const qpayMerchantName = selectedItems[0]?.storeName ?? selectedStore?.name ?? "DeliverHub market";
   const qpayQrSrc = qpayQrImageSource(qpayPayment?.qrImage);
@@ -1637,6 +1637,10 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   }
 
   async function checkoutOrder() {
+    if (deliveryFee === null) {
+      setCheckoutError("Хүргэлтийн байршил хэт хол байна. Хаяг, GPS байршлаа шалгана уу.");
+      return;
+    }
     if (!session) {
       setAuthMode("login");
       setAuthOpen(true);
@@ -3135,10 +3139,10 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                     </div>
                     <div className="landing-cart-totals">
                       <span><em>Нийт бүтээгдэхүүний үнэ</em><strong>{formatMnt(subtotal)}</strong></span>
-                      <span><em>Хүргэлт</em><strong>{formatMnt(deliveryFee)}</strong></span>
+                      <span><em>Хүргэлт</em><strong>{deliveryFee === null ? "Байршлаа шалгана уу" : formatMnt(deliveryFee)}</strong></span>
                       <span><em>Үйлчилгээний хураамж</em><strong>{formatMnt(serviceFeeMnt)}</strong></span>
                       <span><em>Хөнгөлөлт</em><strong>-{formatMnt(0)}</strong></span>
-                      <span><em>Нийт дүн</em><strong>{formatMnt(checkoutTotal)}</strong></span>
+                      <span><em>Нийт дүн</em><strong>{deliveryFee === null ? "—" : formatMnt(checkoutTotal)}</strong></span>
                     </div>
                     <div className="landing-checkout-trust">
                       <div>
