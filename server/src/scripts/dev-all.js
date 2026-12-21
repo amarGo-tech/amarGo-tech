@@ -10,6 +10,7 @@ const services = [
   { name: "store-api", cwd: "server/services/store-service", port: 3102, command: process.execPath, args: ["--watch", "main.js"] },
   { name: "courier-api", cwd: "server/services/courier-service", port: 3103, command: process.execPath, args: ["--watch", "main.js"] },
   { name: "customer-api", cwd: "server/services/customer-service", port: 3104, command: process.execPath, args: ["--watch", "main.js"] },
+  { name: "public-ui", cwd: ".", port: 5173, command: "npm", args: ["run", "dev:public", "--workspace", "client"] },
   { name: "admin-ui", cwd: ".", port: 5174, command: "npm", args: ["run", "dev:admin", "--workspace", "client"] },
   { name: "store-ui", cwd: ".", port: 5175, command: "npm", args: ["run", "dev:store", "--workspace", "client"] },
   { name: "courier-ui", cwd: ".", port: 5176, command: "npm", args: ["run", "dev:courier", "--workspace", "client"] },
