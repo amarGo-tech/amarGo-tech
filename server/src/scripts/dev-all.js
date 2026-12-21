@@ -71,7 +71,13 @@ async function startService(service) {
     return;
   }
 
-  const child = spawn(service.command, service.args, {
+  // Windows development may use a trusted local HTTPS proxy. Keep TLS
+  // verification enabled and include certificates trusted by the OS.
+  const args = process.platform === "win32" && service.command === process.execPath
+    && process.allowedNodeEnvironmentFlags.has("--use-system-ca")
+    ? ["--use-system-ca", ...service.args]
+    : service.args;
+  const child = spawn(service.command, args, {
     cwd: resolve(projectRoot, service.cwd),
     env: process.env,
     shell: process.platform === "win32" && service.command === "npm",
