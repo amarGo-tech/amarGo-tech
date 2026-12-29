@@ -10,7 +10,6 @@ import {
   markStoreOrderPrepared,
   registerStoreAccount,
   requestStoreDelivery,
-  verifyStorePickup,
 } from "../services/store.service.js";
 
 export async function registerStore(request, response) {
@@ -73,14 +72,3 @@ export async function markOrderPrepared(request, response) {
   response.json(result);
 }
 
-export async function verifyPickup(request, response) {
-  const result = await verifyStorePickup(tenantIdFromRequest(request), request.params.assignmentId, request.body);
-  storeEventBus.publishSoon("delivery.job.pickup_verified", {
-    orderId: result.orderId,
-    assignmentId: result.assignmentId,
-    storeName: result.storeName,
-    status: result.status,
-    message: result.message,
-  });
-  response.json(result);
-}

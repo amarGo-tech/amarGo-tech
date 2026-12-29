@@ -11,7 +11,6 @@ import {
   registerStore,
   showStoreDashboard,
   showStoreSubscription,
-  verifyPickup,
 } from "../controllers/store.controller.js";
 import { removeProduct, saveProduct, showCatalog, updateProductStock, updateProfile } from "../controllers/catalog.controller.js";
 
@@ -31,6 +30,5 @@ export function registerStoreRoutes(app, { basePath = "/api/store" } = {}) {
   app.post(`${basePath}/notifications/read`, requireAuth, asyncHandler(markStoreNotificationsRead));
   app.post(`${basePath}/orders/:orderId/accept`, requireAuth, asyncHandler(acceptOrder));
   app.post(`${basePath}/orders/:orderId/prepared`, requireAuth, asyncHandler(markOrderPrepared));
-  app.post(`${basePath}/assignments/:assignmentId/verify-pickup`, requireAuth, asyncHandler(verifyPickup));
   app.post(`${basePath}/dispatch-request`, requireAuth, asyncHandler(createStoreDeliveryRequest));
 }

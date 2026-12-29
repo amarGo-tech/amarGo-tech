@@ -16,12 +16,13 @@ export type StoreProfile = {
   name: string;
   logoUrl: string;
   phone: string;
+  email: string;
   address: string;
   description: string;
   categories: string[];
 };
 
-export const emptyProfile: StoreProfile = { name: "", logoUrl: "", phone: "", address: "", description: "", categories: [] };
+export const emptyProfile: StoreProfile = { name: "", logoUrl: "", phone: "", email: "", address: "", description: "", categories: [] };
 
 export function readStored<T>(key: string, fallback: T): T {
   try {
@@ -203,6 +204,7 @@ export function StoreSettingsPanel({ title, profile, onSave }: {
       ...draft,
       name: draft.name.trim(),
       phone: draft.phone.trim(),
+      email: draft.email.trim(),
       address: draft.address.trim(),
       description: draft.description.trim(),
     });
@@ -216,6 +218,11 @@ export function StoreSettingsPanel({ title, profile, onSave }: {
         <ImageField label="Дэлгүүрийн лого" maxSize={256} onChange={(logoUrl) => update({ logoUrl })} type="image/png" value={draft.logoUrl} />
         <label>Дэлгүүрийн нэр<input onChange={(event) => update({ name: event.target.value })} required value={draft.name} /></label>
         <label>Утас<input inputMode="tel" onChange={(event) => update({ phone: event.target.value })} value={draft.phone} /></label>
+        <label>
+          Бараа олгох код авах Gmail
+          <input onChange={(event) => update({ email: event.target.value })} placeholder="name@gmail.com" type="email" value={draft.email} />
+          <small>Хүргэлтийн ажилтан ирэхэд 6 оронтой код энэ хаяг руу очно.</small>
+        </label>
         <label>Хаяг<input onChange={(event) => update({ address: event.target.value })} value={draft.address} /></label>
         <label>Танилцуулга<textarea onChange={(event) => update({ description: event.target.value })} rows={3} value={draft.description} /></label>
         <fieldset className="store-category-picker">

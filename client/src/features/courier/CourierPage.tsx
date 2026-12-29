@@ -134,9 +134,8 @@ const text = {
   locating: "\u0411\u0430\u0439\u0440\u0448\u0438\u043B \u0442\u043E\u0433\u0442\u043E\u043E\u0436 \u0431\u0430\u0439\u043D\u0430",
   eta: "~12 \u043C\u0438\u043D",
   arrivedStore: "\u0425\u04AF\u0440\u0433\u044D\u043B\u0442 \u0430\u0432\u0430\u0445\u0430\u0434 \u0431\u044D\u043B\u044D\u043D",
-  storeOtp: "Дэлгүүрт өгөх баталгаажуулах код",
-  storeOtpSent: "Код и-мэйлээр илгээгдлээ",
-  storeOtpWaiting: "Кодыг дэлгүүрт амаар хэлнэ үү",
+  storeOtp: "Дэлгүүрийн хэлсэн 6 оронтой код",
+  resendStoreOtp: "Код дахин илгээх",
   arrivedDropoff: "Хэрэглэгч дээр ирлээ",
   customerPhone: "Хэрэглэгчийн утас:",
   callCustomer: "Залгах",
@@ -413,9 +412,7 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
     if (!dashboard.data) return;
     setJobs(dashboard.data.jobs);
 
-    // The store confirming the pickup OTP is something the courier never
-    // clicked themselves - detect that transition here so it still shows up
-    // as a toast on the courier's screen instead of silently changing state.
+    // Covers the pickup toast, whether the change came from this screen or a poll.
     const previousStates = previousJobStatesRef.current;
     for (const job of dashboard.data.jobs) {
       const previousState = previousStates[job.id];
@@ -806,9 +803,23 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                     </button>
                   )}
                   {job.state === "PICKUP_VERIFICATION" && (
-                    <div className="employee-otp-panel employee-otp-waiting">
-                      <span>{text.storeOtpSent}</span>
-                      <strong>{text.storeOtpWaiting}</strong>
+                    <div className="employee-otp-panel">
+                      <label>
+                        {text.storeOtp}
+                        <input
+                          inputMode="numeric"
+                          maxLength={6}
+                          onChange={(event) => setOtpByJob((current) => ({ ...current, [job.id]: event.target.value.replace(/\D/g, "") }))}
+                          placeholder="123456"
+                          value={otpByJob[job.id] ?? ""}
+                        />
+                      </label>
+                      <button onClick={() => postJobAction(job.id, "verify-pickup", { otp: otpByJob[job.id] })} type="button">
+                        {text.verifyPickup}
+                      </button>
+                      <button onClick={() => postJobAction(job.id, "arrive-store")} type="button">
+                        {text.resendStoreOtp}
+                      </button>
                     </div>
                   )}
                   {["PICKED_UP", "IN_TRANSIT"].includes(job.state) && (

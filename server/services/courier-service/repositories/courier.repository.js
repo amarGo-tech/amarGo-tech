@@ -1,6 +1,7 @@
 import { missingContact } from "@deliverhub/server-platform/auth/account-roles";
 import { prisma } from "@deliverhub/server-platform/database/prisma";
 import { sendMail } from "@deliverhub/server-platform/email/smtp-mailer";
+import { findStoreOtpEmail } from "@deliverhub/server-platform/notifications/store-otp-email";
 import { createSixDigitOtp, hashOtp, otpMatches } from "@deliverhub/server-platform/security/otp";
 import { appCache } from "@deliverhub/server-platform/cache/memory-cache";
 
@@ -982,15 +983,21 @@ async function findEmployeeForAssignment(transaction, userId) {
 
 export async function markCourierArrivedAtStore(userId, assignmentId) {
   const pickupOtp = createSixDigitOtp();
+  let storeEmail = null;
   const assignment = await prisma.$transaction(async (transaction) => {
     const employee = await findEmployeeForAssignment(transaction, userId);
     const assignment = await transaction.deliveryAssignment.findFirst({
-      where: { id: assignmentId, employeeId: employee.id, status: "ACCEPTED" },
+      where: { id: assignmentId, employeeId: employee.id, status: { in: ["ACCEPTED", "PICKUP_VERIFICATION"] } },
       include: { order: { include: { store: true } } },
     });
 
     if (!assignment) {
       throw createHttpError(409, "\u0417\u04E9\u0432\u0445\u04E9\u043D \u0445\u04AF\u043B\u044D\u044D\u043D \u0430\u0432\u0441\u0430\u043D \u0445\u04AF\u0440\u0433\u044D\u043B\u0442\u044D\u0434 store \u0434\u044D\u044D\u0440 \u0438\u0440\u0441\u044D\u043D \u0442\u04E9\u043B\u04E9\u0432 \u043E\u0440\u0443\u0443\u043B\u043D\u0430.");
+    }
+
+    storeEmail = await findStoreOtpEmail(transaction, assignment.order.store);
+    if (!storeEmail) {
+      throw createHttpError(409, "Дэлгүүр имэйлээ бүртгээгүй байна. Дэлгүүрийн эзэн Тохиргоо хэсэгт Gmail хаягаа нэмэх шаардлагатай.");
     }
 
     await transaction.pickupVerification.upsert({
@@ -1022,25 +1029,23 @@ export async function markCourierArrivedAtStore(userId, assignmentId) {
       where: { id: assignmentId },
       data: { status: "PICKUP_VERIFICATION" },
       include: {
-        employee: { include: { user: { select: { email: true, fullName: true } } } },
         order: { include: { store: true, branch: true, customerAddress: true, items: { include: { variant: true } } } },
       },
     });
   });
 
-  const courierEmail = assignment.employee?.user?.email;
-  if (courierEmail) {
-    await sendMail({
-      to: courierEmail,
-      subject: "DeliverHub pickup OTP",
-      text: [
-        `Pickup OTP: ${pickupOtp}`,
-        "",
-        `${assignment.order?.store?.name ?? "Store"} дээр очоод энэ 6 оронтой кодыг store owner-д өгнө.`,
-        "Store кодыг баталгаажуулсны дараа захиалга хүргэлтэнд гарна.",
-      ].join("\n"),
-    });
-  }
+  const sent = await sendMail({
+    to: storeEmail,
+    subject: "DeliverHub бараа олгох код",
+    text: [
+      `Бараа олгох код: ${pickupOtp}`,
+      "",
+      `Захиалга: ${assignment.orderId}`,
+      "Хүргэлтийн ажилтан дэлгүүрт ирлээ. Барааг өгөхдөө энэ 6 оронтой кодыг ажилтанд хэлнэ үү.",
+      "Ажилтан кодыг оруулмагц захиалга хүргэлтэд гарна.",
+    ].join("\n"),
+  });
+  if (!sent) throw createHttpError(502, "Дэлгүүр рүү код илгээж чадсангүй. Дахин илгээнэ үү.");
 
   return assignment;
 }

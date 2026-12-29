@@ -184,7 +184,7 @@ function trackingStatusLabel(tracking?: StoreDeliveryTracking | null) {
   if (tracking.status === "OFFERED") return "Ойрын хүргэлтийн ажилтанд санал илгээгдсэн";
   if (tracking.status === "ACCEPTED") return "Хүргэлтийн ажилтан захиалгыг авлаа";
   if (tracking.status === "ARRIVING_PICKUP") return "Хүргэлтийн ажилтан дэлгүүр рүү ирж байна";
-  if (tracking.status === "PICKUP_VERIFICATION") return "Хүргэлтийн ажилтан ирсэн - store OTP баталгаажуулна";
+  if (tracking.status === "PICKUP_VERIFICATION") return "Хүргэлтийн ажилтан ирсэн - имэйлд ирсэн кодыг ажилтанд хэлнэ үү";
   if (tracking.status === "PICKED_UP") return "Захиалга хүргэлтэнд гарлаа";
   if (tracking.status === "IN_TRANSIT") return "Хэрэглэгч рүү хүргэж байна";
   if (tracking.status === "ARRIVING_DROPOFF") return "Хүлээн авагчид ойртож байна";
@@ -357,7 +357,7 @@ function storeOrderStatusLabel(status: string) {
   if (status === storeOrderStatuses.prepared) return "Бэлтгэж дууслаа - хүргэлт дуудахад бэлэн";
   if (status === storeOrderStatuses.courierCalled) return "Хүргэлт дуудсан - courier assignment хүлээгдэж байна";
   if (status === "COURIER_ARRIVING") return "Хүргэлтийн ажилтан дэлгүүр рүү ирж байна";
-  if (status === "PICKUP_VERIFICATION") return "Хүргэлтийн ажилтан ирсэн - store OTP баталгаажуулна";
+  if (status === "PICKUP_VERIFICATION") return "Хүргэлтийн ажилтан ирсэн - имэйлд ирсэн кодыг ажилтанд хэлнэ үү";
   if (status === "PICKED_UP" || status === "IN_TRANSIT") return "Хүргэлтэнд гарсан";
   if (status === "DELIVERED" || status === "COMPLETED") return "Захиалга дууссан";
   if (status === storeOrderStatuses.rejected) return "Татгалзсан";
@@ -496,7 +496,6 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
   });
   const [manualOrderError, setManualOrderError] = useState("");
   const [dispatchTrackings, setDispatchTrackings] = useState<Record<string, StoreDeliveryTracking>>({});
-  const [pickupOtpByAssignment, setPickupOtpByAssignment] = useState<Record<string, string>>({});
   const [dispatchClock, setDispatchClock] = useState(Date.now());
   // Ratchet: once an order's workflow step is reached it must never appear to
   // regress on screen, even if a stale/in-flight fetch briefly reports an
@@ -747,25 +746,6 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
     };
   }
 
-  async function verifyPickupFromStore(orderId: string, assignmentId: string) {
-    try {
-      await postJson(`/assignments/${assignmentId}/verify-pickup`, { otp: pickupOtpByAssignment[assignmentId] ?? "" });
-      setDispatchTrackings((current) => ({
-        ...current,
-        [orderId]: current[orderId]
-          ? {
-              ...current[orderId],
-              status: "PICKED_UP",
-              statusLabel: "Захиалга хүргэлтэнд гарлаа",
-            }
-          : current[orderId],
-      }));
-      setNotice("Захиалга хүргэлтэнд гарлаа.");
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "OTP баталгаажуулахад алдаа гарлаа.");
-    }
-    window.setTimeout(() => setNotice(null), 2600);
-  }
 
   async function createSubscriptionInvoice() {
     setSubscriptionError("");
@@ -1049,22 +1029,9 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
             </div>
           ) : null}
           {needsStoreOtp ? (
-            <label className="store-pickup-otp">
-              <span>Ажилтны 6 оронтой код</span>
-              <input
-                inputMode="numeric"
-                maxLength={6}
-                onChange={(event) => setPickupOtpByAssignment((current) => ({
-                  ...current,
-                  [tracking.assignmentId]: event.target.value.replace(/\D/g, ""),
-                }))}
-                placeholder="123456"
-                value={pickupOtpByAssignment[tracking.assignmentId] ?? ""}
-              />
-              <button onClick={() => verifyPickupFromStore(order.id, tracking.assignmentId)} type="button">
-                Хүргэлтэнд гаргах
-              </button>
-            </label>
+            <p className="store-pickup-otp" role="status">
+              Бараа олгох кодыг {catalog.data?.profile.email || "дэлгүүрийн Gmail"} хаяг руу илгээлээ. Кодыг ажилтанд хэлнэ үү.
+            </p>
           ) : null}
         </div>
       </section>

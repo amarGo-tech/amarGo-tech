@@ -1,4 +1,6 @@
+import { validateGmailAddress } from "@deliverhub/server-platform/auth/credentials";
 import { prisma } from "@deliverhub/server-platform/database/prisma";
+import { findStoreOtpEmail } from "@deliverhub/server-platform/notifications/store-otp-email";
 
 // Keep in step with client/src/shared/marketCategories.ts.
 export const marketCategories = ["Хүнс", "Гэр ахуй", "Хоол захиалга", "Эмийн сан", "Цэцгийн дэлгүүр", "Спорт бараа", "Цахилгаан бараа", "Хувцас", "Гар утас, дагалдах", "Гоо сайхан", "Бусад"];
@@ -73,6 +75,7 @@ export async function getStoreCatalog(tenantId) {
       name: store.name,
       logoUrl: store.logoUrl ?? "",
       phone: store.phone ?? "",
+      email: await findStoreOtpEmail(prisma, store) ?? "",
       address: store.branches[0]?.address ?? "",
       description: store.description ?? "",
       categories: store.categories ?? [],
@@ -100,6 +103,7 @@ export async function saveStoreProfile(tenantId, payload = {}) {
   const categories = [...new Set(Array.isArray(payload.categories) ? payload.categories : [])]
     .filter((category) => marketCategories.includes(category));
   const address = String(payload.address ?? "").trim();
+  const email = String(payload.email ?? "").trim();
 
   await prisma.store.update({
     where: { id: store.id },
@@ -108,6 +112,7 @@ export async function saveStoreProfile(tenantId, payload = {}) {
       categories,
       logoUrl: imageValue(payload.logoUrl) || null,
       phone: String(payload.phone ?? "").trim() || null,
+      ...(payload.email === undefined ? {} : { otpEmail: email ? validateGmailAddress(email) : null }),
       description: String(payload.description ?? "").trim() || null,
     },
   });

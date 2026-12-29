@@ -21,7 +21,6 @@ import {
   listMatchingEmployeesAnyTenant,
   listRecentOrdersByTenant,
   updateOrderStatus,
-  verifyPickupOtpByStore,
 } from "../repositories/store.repository.js";
 import { checkQpayInvoice, createQpayInvoice, isQpayConfigured } from "./qpay.service.js";
 
@@ -982,23 +981,5 @@ export async function markStoreOrderPrepared(tenantId, orderId) {
     storeName: order.store.name,
     status: order.status,
     message: "Бэлтгэж дууслаа.",
-  };
-}
-
-export async function verifyStorePickup(tenantId, assignmentId, payload = {}) {
-  await assertStoreSubscriptionActive(tenantId);
-
-  const assignment = await verifyPickupOtpByStore(tenantId, assignmentId, payload.otp);
-  appCache.clearByPrefix(`store:dashboard:${tenantId}`);
-  appCache.clearByPrefix("courier:dashboard:");
-  appCache.clearByPrefix("customer:tracking:");
-  appCache.del("admin:dashboard");
-
-  return {
-    assignmentId: assignment.id,
-    orderId: assignment.orderId,
-    storeName: assignment.order.store.name,
-    status: "PICKED_UP",
-    message: "Захиалга хүргэлтэнд гарлаа.",
   };
 }

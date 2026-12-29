@@ -10963,47 +10963,13 @@ h3 {
 }
 
 .store-pickup-otp {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px 12px;
-  align-items: end;
-  margin-top: 10px;
+  margin: 10px 0 0;
   border: 1px solid rgba(249, 115, 22, 0.42);
   border-radius: 16px;
   padding: 16px;
   background: linear-gradient(135deg, rgba(249, 115, 22, 0.18), rgba(37, 99, 235, 0.1));
-}
-
-.store-pickup-otp span {
-  grid-column: 1 / -1;
-  color: #94a3b8;
-  font-size: 11px;
-  font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-
-.store-pickup-otp input {
-  min-height: 44px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  border-radius: 12px;
-  padding: 0 14px;
-  background: rgba(15, 23, 42, 0.68);
-  color: white;
-  font-size: 18px;
-  font-weight: 950;
-  letter-spacing: 0.18em;
-}
-
-.store-pickup-otp button {
-  min-height: 44px;
-  border: 0;
-  border-radius: 999px;
-  padding: 0 22px;
-  background: linear-gradient(135deg, #ff8a00, #ff6b00);
-  color: white;
-  font-weight: 950;
-  white-space: nowrap;
+  font-weight: 800;
+  overflow-wrap: anywhere;
 }
 
 .store-order-focus-actions {
@@ -16091,25 +16057,6 @@ h3 {
   font-size: 18px;
   font-weight: 950;
   letter-spacing: 0.18em;
-}
-
-.employee-otp-waiting {
-  grid-template-columns: 1fr;
-  gap: 4px;
-}
-
-.employee-otp-waiting span {
-  color: #2563eb;
-  font-size: 11px;
-  font-weight: 900;
-  text-transform: uppercase;
-}
-
-.employee-otp-waiting strong {
-  color: #1e3a8a;
-  font-size: 13px;
-  font-weight: 750;
-  line-height: 1.4;
 }
 
 .employee-delivered-note {

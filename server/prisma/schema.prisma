@@ -357,6 +357,7 @@ model Store {
   description String?
   logoUrl     String?
   phone       String?
+  otpEmail    String?
   categories  String[]  @default([])
   isActive    Boolean   @default(true)
   createdAt   DateTime  @default(now())
