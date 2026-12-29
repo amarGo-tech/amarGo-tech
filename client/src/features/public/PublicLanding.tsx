@@ -962,6 +962,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const [authMode, setAuthMode] = useState<AuthMode>("login");
   const [authOpen, setAuthOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const cartPanelRef = useRef<HTMLElement | null>(null);
   const cartReturnRef = useRef<{ section: LandingSection; scrollY: number }>({ section: page, scrollY: 0 });
@@ -2702,6 +2703,25 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
         aria-hidden="true"
       />
       {paymentSuccess ? <div className="landing-payment-success" role="status">{paymentSuccess}</div> : null}
+      {/* Phones: brand and a side menu on top, the main actions in a bottom bar. */}
+      <div className="landing-mobile-top">
+        <a href="/" aria-label="Нүүр" onClick={(event) => { event.preventDefault(); closeMarket(); }}>
+          <BrandLogo showText size={30} />
+        </a>
+        <button className="landing-drawer-toggle" onClick={() => setDrawerOpen(true)} type="button" aria-expanded={drawerOpen} aria-label="Цэс нээх">
+          <span /><span /><span />
+        </button>
+      </div>
+      <div className={`landing-drawer ${drawerOpen ? "is-open" : ""}`} onKeyDown={(event) => { if (event.key === "Escape") setDrawerOpen(false); }}>
+        <button className="landing-drawer-backdrop" onClick={() => setDrawerOpen(false)} type="button" aria-label="Цэс хаах" tabIndex={-1} />
+        <aside aria-label="Нэмэлт цэс">
+          <button className="landing-drawer-close" onClick={() => setDrawerOpen(false)} type="button" aria-label="Цэс хаах">×</button>
+          <button className={section === "courier" ? "active" : ""} onClick={() => { setDrawerOpen(false); openCourier(); }} type="button">Хүргэлтийн ажилтан</button>
+          <button className={section === "partner" ? "active" : ""} onClick={() => { setDrawerOpen(false); openPartner(); }} type="button">Бизнесийн түншлэл</button>
+          <a href={`${storePortalUrl}/?mode=register`}>Дэлгүүрийн бүртгэл</a>
+          <button className={section === "contact" ? "active" : ""} onClick={() => { setDrawerOpen(false); openContact(); }} type="button">Холбоо барих</button>
+        </aside>
+      </div>
       <nav
         className={`landing-commerce-nav ${menuHidden && !cartOpen ? "is-hidden" : ""}`}
         style={{ "--nav-scroll-progress": scrollProgress } as CSSProperties}
@@ -2712,9 +2732,9 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
         </a>
         <a className={section === "home" ? "active" : ""} href="/" onClick={(event) => { event.preventDefault(); closeMarket(); }}>Нүүр</a>
         <button className={section === "market" ? "active" : ""} onClick={openMarket} type="button">Маркет</button>
-        <button className={section === "courier" ? "active" : ""} onClick={openCourier} type="button">Хүргэлтийн ажилтан</button>
-        <button className={`landing-partner-nav ${section === "partner" ? "active" : ""}`} onClick={openPartner} type="button">Бизнесийн түншлэл</button>
-        <button className={section === "contact" ? "active" : ""} onClick={openContact} type="button">Холбоо барих</button>
+        <button className={`landing-drawer-link ${section === "courier" ? "active" : ""}`} onClick={openCourier} type="button">Хүргэлтийн ажилтан</button>
+        <button className={`landing-drawer-link landing-partner-nav ${section === "partner" ? "active" : ""}`} onClick={openPartner} type="button">Бизнесийн түншлэл</button>
+        <button className={`landing-drawer-link ${section === "contact" ? "active" : ""}`} onClick={openContact} type="button">Холбоо барих</button>
         <div className="landing-nav-actions" aria-label="Хэрэглэгчийн үйлдлүүд">
           <button
             className={cartOpen ? "active" : ""}
@@ -2739,6 +2759,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
               <circle cx="17.5" cy="19" fill="currentColor" r="1.4" />
             </svg>
             {cartItemCount > 0 ? <b>{cartItemCount}</b> : null}
+            <em>Сагс</em>
           </button>
           <button
             className={wishlistOpen ? "active" : ""}
@@ -2763,6 +2784,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
               <path d="M6 4.8C6 3.8 6.8 3 7.8 3H16.2C17.2 3 18 3.8 18 4.8V20L12 16.6L6 20V4.8Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
             </svg>
             {session && wishlistItems.length > 0 ? <b>{wishlistItems.length}</b> : null}
+            <em>Хадгалсан</em>
           </button>
         </div>
         {session ? (

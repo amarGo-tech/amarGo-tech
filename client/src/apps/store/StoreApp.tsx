@@ -175,7 +175,7 @@ function AuthIcon({ type }: { type: "store" | "user" | "name" | "lock" | "eye" |
 }
 
 function StoreAuthPage({ onAuthenticated }: { onAuthenticated: (identity: StoreIdentity) => void }) {
-  const [mode, setMode] = useState<AuthMode>("login");
+  const [mode, setMode] = useState<AuthMode>(() => (new URLSearchParams(window.location.search).get("mode") === "register" ? "register" : "login"));
   const [storeName, setStoreName] = useState("");
   const [ownerName, setOwnerName] = useState("");
   const [logoUrl, setLogoUrl] = useState("");

@@ -24815,3 +24815,87 @@ h2 {
 .store-dash-logo b { color: #f97316; font-size: 18px; }
 .store-products-empty { padding: 28px; text-align: center; border: 1px dashed rgba(148, 163, 184, 0.4); border-radius: 8px; }
 .store-mobile-product-actions { display: flex; gap: 8px; margin-top: 6px; }
+
+/* Public site on phones and small tablets. */
+.landing-mobile-top, .landing-drawer, .landing-nav-actions button em { display: none; }
+
+@media (max-width: 900px) {
+  .landing-mobile-top {
+    position: fixed; top: 8px; right: 10px; left: 10px; z-index: 42;
+    display: flex; align-items: center; justify-content: space-between; min-height: 48px;
+    padding: 4px 8px 4px 14px; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 18px;
+    background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(16px);
+  }
+  .landing-mobile-top a { color: white; text-decoration: none; }
+  .landing-mobile-top .brand-logo-text strong { color: white; }
+  .landing-drawer-toggle {
+    display: grid; width: 40px; height: 40px; place-content: center; gap: 5px;
+    border: 0; border-radius: 12px; background: rgba(255, 255, 255, 0.1); cursor: pointer;
+  }
+  .landing-drawer-toggle span { width: 20px; height: 2px; border-radius: 2px; background: white; }
+
+  .landing-drawer { position: fixed; inset: 0; z-index: 130; display: block; visibility: hidden; transition: visibility 0.25s; }
+  .landing-drawer.is-open { visibility: visible; }
+  .landing-drawer-backdrop {
+    position: absolute; inset: 0; width: 100%; border: 0;
+    background: rgba(2, 6, 23, 0.6); opacity: 0; transition: opacity 0.25s;
+  }
+  .landing-drawer aside {
+    position: absolute; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 10px;
+    width: min(290px, 82vw); box-sizing: border-box; padding: 16px; overflow-y: auto;
+    background: #0f172a; transform: translateX(100%); transition: transform 0.25s ease;
+  }
+  .landing-drawer.is-open .landing-drawer-backdrop { opacity: 1; }
+  .landing-drawer.is-open aside { transform: none; }
+  .landing-drawer aside a { display: flex; align-items: center; text-decoration: none; }
+  .landing-drawer aside a, .landing-drawer aside button {
+    min-height: 48px; padding: 0 14px; border: 0; border-radius: 12px; cursor: pointer;
+    background: rgba(255, 255, 255, 0.07); color: white; font: inherit; font-weight: 800; text-align: left;
+  }
+  .landing-drawer aside button.active { background: linear-gradient(135deg, #f59e0b, #f97316); }
+  .landing-drawer aside .landing-drawer-close { align-self: flex-end; width: 44px; min-height: 44px; padding: 0; font-size: 24px; text-align: center; }
+
+  .nomad-scroll-page .landing-commerce-nav,
+  .nomad-scroll-page .landing-commerce-nav.is-hidden {
+    top: auto; right: 0; bottom: 0; left: 0; min-height: 64px; gap: 0; opacity: 1; transform: none; pointer-events: auto;
+    justify-content: space-around; align-items: stretch; border-width: 1px 0 0; border-radius: 18px 18px 0 0;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: rgba(15, 23, 42, 0.96);
+  }
+  .nomad-scroll-page .landing-commerce-nav .landing-commerce-brand,
+  .nomad-scroll-page .landing-commerce-nav .landing-drawer-link { display: none; }
+  .nomad-scroll-page .landing-commerce-nav > a,
+  .nomad-scroll-page .landing-commerce-nav > button {
+    flex: 1; display: flex; align-items: center; justify-content: center; min-width: 0; font-size: 12px; color: white;
+  }
+  .nomad-scroll-page .landing-nav-actions { display: flex; flex: 2; gap: 0; margin: 0; }
+  .nomad-scroll-page .landing-nav-actions button {
+    position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    width: auto; min-width: 0; height: auto; min-height: 50px; padding: 0; border-color: transparent; box-shadow: none;
+    background: transparent; color: white;
+  }
+  .nomad-scroll-page .landing-nav-actions button.active { background: linear-gradient(135deg, #f59e0b, #f97316); }
+  .nomad-scroll-page .landing-nav-actions button em { display: block; font-size: 10px; font-style: normal; font-weight: 800; }
+  .nomad-scroll-page .landing-nav-actions button b { top: 2px; right: calc(50% - 20px); }
+  .landing-commerce-nav .landing-profile-menu { display: flex; flex: 1; position: static; align-items: center; justify-content: center; }
+  .landing-commerce-nav .landing-profile-panel {
+    position: absolute; top: auto; right: 8px; bottom: calc(100% + 8px); left: 8px; width: auto;
+    max-height: calc(100dvh - 150px); overflow-y: auto;
+  }
+
+  .nomad-scroll-page { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .nomad-scroll-page .market-page { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .nomad-scroll-page .landing-shop-panel { bottom: calc(72px + env(safe-area-inset-bottom)); }
+
+  /* Let the market columns shrink to the screen instead of their widest content. */
+  .nomad-scroll-page .market-page,
+  .nomad-scroll-page .market-top-header,
+  .nomad-scroll-page .market-layout,
+  .nomad-scroll-page .market-sidebar,
+  .nomad-scroll-page .market-products,
+  .nomad-scroll-page .market-filtered-store-section,
+  .nomad-scroll-page .market-store-feed,
+  .nomad-scroll-page .market-store-section,
+  .nomad-scroll-page .market-cart { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .nomad-scroll-page .market-page * { min-width: 0; }
+  .nomad-scroll-page .landing-nav-actions button:not(.active) { border-color: transparent; background: transparent; }
+}
