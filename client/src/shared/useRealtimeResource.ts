@@ -15,8 +15,8 @@ type RealtimeState<T> = ApiState<T> & {
   refetch: ApiResourceState<T>["refetch"];
 };
 
-export function useRealtimeResource<T>(path: string, events: string[]): RealtimeState<T> {
-  const resource = useApiResource<T>(path);
+export function useRealtimeResource<T>(path: string, events: string[], pollMs?: number): RealtimeState<T> {
+  const resource = useApiResource<T>(path, pollMs);
   const { refetch } = resource;
   const [live, setLive] = useState(false);
   const [lastEvent, setLastEvent] = useState<string | null>(null);
@@ -34,6 +34,7 @@ export function useRealtimeResource<T>(path: string, events: string[]): Realtime
 
       socket.addEventListener("open", () => setLive(true));
       socket.addEventListener("message", (message) => {
+        if (closed) return;
         const payload = JSON.parse(String(message.data)) as RealtimeMessage;
         if (!payload.event || !eventKey.split("|").includes(payload.event)) return;
 

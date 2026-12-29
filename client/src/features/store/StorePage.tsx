@@ -546,7 +546,7 @@ function mapCenterFor(points: Array<GeoPoint | undefined | null>) {
 }
 
 export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: StoreIdentity }) {
-  const dashboard = useRealtimeResource<StoreDashboard>("/dashboard", ["store.dashboard.refresh"]);
+  const dashboard = useRealtimeResource<StoreDashboard>("/dashboard", ["store.dashboard.refresh"], 5000);
   const [activeTab, setActiveTab] = useState<StoreTab>("overview");
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => (localStorage.getItem("deliverhub-store-theme") === "light" ? "light" : "night"));
   const [notice, setNotice] = useState<string | null>(null);
@@ -590,13 +590,11 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
   }, [products]);
 
   useEffect(() => {
-    const intervalId = window.setInterval(() => {
-      setDispatchClock(Date.now());
-      void refreshDashboard({ silent: true });
-    }, 1000);
+    // The countdown runs locally, independently of dashboard refreshes.
+    const intervalId = window.setInterval(() => setDispatchClock(Date.now()), 1000);
 
     return () => window.clearInterval(intervalId);
-  }, [refreshDashboard]);
+  }, []);
 
   useEffect(() => {
     setDispatchTrackings((current) => {

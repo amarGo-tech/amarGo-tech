@@ -1,64 +1,48 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getJson } from "./api";
 import { normalizeErrorMessage } from "./errors";
+import { createResourceRefresh } from "./resourceRefresh";
 import type { ApiState } from "./types";
 
-const requestTimeoutMs = 12_000;
 const defaultErrorMessage = "Өгөгдөл татахад алдаа гарлаа.";
 
-type RefetchOptions = {
-  signal?: AbortSignal;
-  silent?: boolean;
-};
-
 export type ApiResourceState<T> = ApiState<T> & {
-  refetch: (options?: AbortSignal | RefetchOptions) => Promise<T | null>;
+  refetch: ReturnType<typeof createResourceRefresh<T>>["refetch"];
 };
 
-export function useApiResource<T>(path: string): ApiResourceState<T> {
+export function useApiResource<T>(path: string, pollMs?: number): ApiResourceState<T> {
   const [state, setState] = useState<ApiState<T>>({
     data: null,
     loading: true,
     error: null,
   });
 
-  const refetch = useCallback((options?: AbortSignal | RefetchOptions) => {
-    const signal = options instanceof AbortSignal ? options : options?.signal;
-    const silent = !(options instanceof AbortSignal) && Boolean(options?.silent);
-
-    if (!silent) {
-      setState({ data: null, loading: true, error: null });
-    }
-
-    return getJson<T>(path, signal)
-      .then((data) => {
-        setState({ data, loading: false, error: null });
-        return data;
-      })
-      .catch((error: unknown) => {
-        if (!silent) {
-          setState({
-            data: null,
-            loading: false,
-            error: normalizeErrorMessage(error, defaultErrorMessage),
-          });
-        }
-
-        return null;
-      });
-  }, [path]);
+  const current = useRef<ApiResourceState<T>["refetch"]>(async () => null);
+  const refetch = useCallback<ApiResourceState<T>["refetch"]>((options) => current.current(options), []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), requestTimeoutMs);
-
-    void refetch(controller.signal).finally(() => window.clearTimeout(timeoutId));
-
+    const refresh = createResourceRefresh<T>(async (signal, silent) => {
+      if (!silent) setState({ data: null, loading: true, error: null });
+      const data = await getJson<T>(path, signal);
+      if (!signal.aborted) setState({ data, loading: false, error: null });
+      return data;
+    }, (error, silent) => {
+      setState((previous) => silent && previous.data !== null ? previous : {
+        data: null,
+        loading: false,
+        error: normalizeErrorMessage(error, defaultErrorMessage),
+      });
+    }, pollMs);
+    current.current = refresh.refetch;
+    const onVisibility = () => refresh.setHidden(document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
+    onVisibility();
+    if (!document.hidden) void refresh.refetch();
     return () => {
-      window.clearTimeout(timeoutId);
-      controller.abort();
+      document.removeEventListener("visibilitychange", onVisibility);
+      refresh.stop();
     };
-  }, [refetch]);
+  }, [path, pollMs]);
 
   return { ...state, refetch };
 }

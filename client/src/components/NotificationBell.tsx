@@ -100,7 +100,7 @@ export function NotificationBell({
       return [];
     }
   });
-  const inbox = useRealtimeResource<NotificationInbox>("/notifications", ["notifications.updated"]);
+  const inbox = useRealtimeResource<NotificationInbox>("/notifications", ["notifications.updated"], 5000);
   const { refetch } = inbox;
   const visibleInbox = localInbox ?? inbox.data;
   const scopedLocalItems = localItems.filter((item) => isForStore(item, storeId, storeName));
@@ -113,19 +113,12 @@ export function NotificationBell({
   }, [inbox.data]);
 
   useEffect(() => {
-    const intervalId = window.setInterval(() => {
-      void refetch();
-    }, 5000);
-    return () => window.clearInterval(intervalId);
-  }, [refetch]);
-
-  useEffect(() => {
     function refreshLocalItems(event?: Event) {
       if (event instanceof StorageEvent && event.key && event.key !== localNotificationKey) return;
       try {
         const raw = localStorage.getItem(localNotificationKey);
         setLocalItems(raw ? (JSON.parse(raw) as NotificationItem[]) : []);
-        void refetch();
+        void refetch({ silent: true });
       } catch {
         setLocalItems([]);
       }

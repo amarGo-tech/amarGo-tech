@@ -1,4 +1,5 @@
 import { apiErrorMessage } from "./errors";
+import { RateLimitError } from "./resourceRefresh";
 
 const roleApiModes = ["admin", "store", "courier", "customer"];
 const mode = import.meta.env.MODE;
@@ -98,7 +99,9 @@ async function requestJson<T>(path: string, options: RequestInit = {}): Promise<
       clearAccessToken();
       notifyAuthExpired(body.code);
     }
-    throw new Error(apiErrorMessage(body, response.status));
+    const message = apiErrorMessage(body, response.status);
+    if (response.status === 429) throw new RateLimitError(message, response.headers.get("Retry-After"));
+    throw new Error(message);
   }
 
   return response.json() as Promise<T>;
