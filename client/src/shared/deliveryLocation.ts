@@ -103,14 +103,19 @@ export function addressSuggestion(place: AddressPlace, location: DeliveryLocatio
   const a = Math.sin(deltaLat / 2) ** 2 + Math.cos(location.latitude * radians)
     * Math.cos(point.latitude * radians) * Math.sin(deltaLng / 2) ** 2;
   const meters = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
-  if (meters > 150) return null;
   const address = place.address ?? {};
-  const street = address.road ?? address.pedestrian ?? address.footway;
-  // A suburb/POI alone is not a delivery address (e.g. "Цайз, Улаанбаатар").
-  if (!street) return null;
+  // The street is only trusted when both the fix and the match are close.
+  const nearby = meters <= 150 && (location.accuracy === undefined || location.accuracy <= 100);
+  const street = nearby ? address.road ?? address.pedestrian ?? address.footway : undefined;
+  // OSM's one-word suburb labels (e.g. "Цайз") cover far more than the place they
+  // name, so only khoroo and khoroolol names are kept.
+  const khoroo = [address.neighbourhood, address.suburb, address.residential].find((name) => name?.includes("хороо"));
+  const district = address.city_district ?? address.district;
+  if (!street && !khoroo && !district) return null;
   const label = [
-    [street, address.house_number].filter(Boolean).join(" "),
-    address.city_district ?? address.district,
+    street && [street, address.house_number].filter(Boolean).join(" "),
+    khoroo,
+    district,
     address.city ?? address.town ?? address.state,
   ].filter(Boolean).join(", ");
   if (!label) return null;

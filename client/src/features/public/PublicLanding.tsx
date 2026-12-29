@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { useRef } from "react";
 import { createCameraSession } from "../../shared/cameraSession";
-import { fetchDeliveryAddress, preciseLocation, watchAccurateLocation } from "../../shared/deliveryLocation";
+import { fetchDeliveryAddress, watchAccurateLocation } from "../../shared/deliveryLocation";
 
 import { BrandLogo } from "../../components/BrandLogo";
 import { InteractiveRouteMap, type RouteMapLine, type RouteMapMarker } from "../../components/InteractiveRouteMap";
@@ -1027,7 +1027,6 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const [addressText, setAddressText] = useState("");
   const [addressUnit, setAddressUnit] = useState("");
   const [addressLabel, setAddressLabel] = useState("Одоогийн байршил");
-  const [mapOpen, setMapOpen] = useState(false);
   const stopGpsRef = useRef<(() => void) | null>(null);
   const addressLookupRef = useRef<AbortController | null>(null);
   const autoAddressRef = useRef("");
@@ -1880,15 +1879,14 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     const previous = autoAddressRef.current;
     autoAddressRef.current = found;
     setAddressText((current) => (!current.trim() || current === previous ? found : current));
-    setAddressLabel(found || "Цэг тэмдэглэгдсэн. Дүүрэг, хороо, гудамжаа гараар бичнэ үү.");
+    setAddressLabel(found || "Хаягийн нэр олдсонгүй. Дүүрэг, хороо, гудамжаа гараар бичнэ үү.");
     setAddressLookupLoading(false);
     setLoading(false);
   }
 
   function useCurrentLocation() {
     if (!navigator.geolocation) {
-      setNotice("Таны browser location дэмжихгүй байна. Газрын зураг дээр цэгээ сонгоно уу.");
-      setMapOpen(true);
+      setNotice("Таны browser location дэмжихгүй байна. Хаягаа текстээр оруулна уу.");
       return;
     }
 
@@ -1900,39 +1898,20 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     setAddressError("");
     stopGpsRef.current = watchAccurateLocation({
       geolocation: navigator.geolocation,
-      onPosition: (position) => {
-        setLocation(position);
-        setMapOpen(true);
-      },
+      onPosition: setLocation,
       onComplete: (position) => {
         setLocation(position);
-        setMapOpen(true);
-        if (preciseLocation(position)) {
-          setNotice("Байршил авлаа. Газрын зураг дээр цэгээ шалгаад, буруу бол зөөж засна уу.");
-          void fillAddressFromPoint(position);
-          return;
-        }
-        setAddressLabel("GPS нарийвчлал муу байна. Газрын зураг дээр цэгээ зөөж сонгоно уу.");
-        setNotice("GPS нарийвчлал муу байна. Утасныхаа тохиргооноос нарийн байршлыг (Precise Location) асаана уу.");
-        setAddressLookupLoading(false);
-        setLoading(false);
+        setNotice(Number(position.accuracy) > 100
+          ? "GPS нарийвчлал муу байна. Хаягаа шалгаж засна уу."
+          : "Хаягийг бөглөлөө. Буруу бол засаад, байр/тоотоо нэмээрэй.");
+        void fillAddressFromPoint(position);
       },
       onError: () => {
-        setAddressError("GPS байршил авч чадсангүй. Зөвшөөрлөө шалгах эсвэл газрын зураг дээр цэгээ сонгоно уу.");
-        setMapOpen(true);
+        setAddressError("GPS байршил авч чадсангүй. Зөвшөөрлөө шалгах эсвэл хаягаа текстээр оруулна уу.");
         setAddressLookupLoading(false);
         setLoading(false);
       },
     });
-  }
-
-  function selectMapPoint(point: { lat: number; lng: number }) {
-    stopGpsRef.current?.();
-    const selected = { latitude: point.lat, longitude: point.lng };
-    setLocation(selected);
-    setAddressError("");
-    setNotice("Хүргэх цэгийг сонголоо.");
-    void fillAddressFromPoint(selected);
   }
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
@@ -3039,24 +3018,6 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                         {location ? addressLabel : "Байршлаа авна уу."}
                         {location?.accuracy ? ` (±${Math.round(location.accuracy)} м)` : ""}
                       </span>
-                      {mapOpen ? (
-                        <InteractiveRouteMap
-                          className="delivery-address-map"
-                          initialZoom={16}
-                          markers={location ? [{
-                            id: "delivery",
-                            kind: "gps",
-                            label: "Хүргэх цэг",
-                            point: { lat: location.latitude, lng: location.longitude },
-                            accuracyMeters: location.accuracy,
-                          }] : []}
-                          onSelectPoint={selectMapPoint}
-                        />
-                      ) : (
-                        <button className="landing-map-open" onClick={() => setMapOpen(true)} type="button">
-                          Газрын зураг дээр сонгох
-                        </button>
-                      )}
                       {addressLookupLoading ? (
                         <div className="landing-address-loading" role="status">
                           <span aria-hidden="true" />

@@ -210,3 +210,15 @@ test("nearby address suggestions keep house number and region without inventing 
   assert.equal(suggestion.label.includes("Unrelated shop"), false);
   assert.equal(suggestion.label.includes("Ulaanbaatar"), false);
 });
+
+test("a suburb label is dropped while the khoroo and district still fill the address", () => {
+  const address = { suburb: "Цайз", neighbourhood: "26-р хороо", city_district: "Баянзүрх дүүрэг", city: "Улаанбаатар" };
+  assert.equal(addressSuggestion({ lat: "47.92", lon: "106.92", address }, { latitude: 47.92, longitude: 106.92 }).label,
+    "26-р хороо, Баянзүрх дүүрэг, Улаанбаатар");
+});
+
+test("a coarse fix fills the district but not a street", () => {
+  const address = { road: "Тестийн гудамж", city_district: "Баянзүрх дүүрэг", city: "Улаанбаатар" };
+  assert.equal(addressSuggestion({ lat: "47.92", lon: "106.92", address }, { latitude: 47.92, longitude: 106.92, accuracy: 900 }).label,
+    "Баянзүрх дүүрэг, Улаанбаатар");
+});
