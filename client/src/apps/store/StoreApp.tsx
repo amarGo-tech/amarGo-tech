@@ -71,6 +71,11 @@ function clearSessionProfile() {
   sessionStorage.removeItem(sessionProfileStorageKey);
 }
 
+// Browsers offer to save and suggest passwords for type="password" inputs and
+// ignore autocomplete="off" on them. Mask a text input with CSS instead, and
+// keep the real password type where the browser cannot do that.
+const canMaskText = typeof CSS !== "undefined" && CSS.supports("-webkit-text-security", "disc");
+
 const text = {
   title: "DeliverHub Дэлгүүр",
   registerTitle: "Дэлгүүрийн бүртгэл үүсгэх",
@@ -383,12 +388,17 @@ function StoreAuthPage({ onAuthenticated }: { onAuthenticated: (identity: StoreI
             <span className="auth-input-wrap">
               <AuthIcon type="lock" />
               <input
-                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                autoCapitalize="none"
+                autoComplete="off"
+                className={canMaskText && !showPassword ? "masked-input" : undefined}
+                data-1p-ignore
+                data-lpignore="true"
                 minLength={8}
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder={text.passwordPlaceholder}
                 required
-                type={showPassword ? "text" : "password"}
+                spellCheck={false}
+                type={canMaskText || showPassword ? "text" : "password"}
                 value={password}
               />
               <button
@@ -408,12 +418,17 @@ function StoreAuthPage({ onAuthenticated }: { onAuthenticated: (identity: StoreI
               <span className="auth-input-wrap">
                 <AuthIcon type="lock" />
                 <input
-                  autoComplete="new-password"
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  className={canMaskText && !showPassword ? "masked-input" : undefined}
+                  data-1p-ignore
+                  data-lpignore="true"
                   minLength={8}
                   onChange={(event) => setConfirmPassword(event.target.value)}
                   placeholder={text.confirmPlaceholder}
                   required
-                  type={showPassword ? "text" : "password"}
+                  spellCheck={false}
+                  type={canMaskText || showPassword ? "text" : "password"}
                   value={confirmPassword}
                 />
               </span>

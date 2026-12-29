@@ -24785,3 +24785,7 @@ h2 {
   box-shadow: 0 0 0 2px #2563eb;
   z-index: 5;
 }
+
+.auth-input-wrap input.masked-input {
+  -webkit-text-security: disc;
+}
