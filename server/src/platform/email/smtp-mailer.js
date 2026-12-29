@@ -117,7 +117,7 @@ async function sendViaBrevo({ to, subject, text }) {
       method: "POST",
       headers: { "api-key": process.env.BREVO_API_KEY, "Content-Type": "application/json" },
       body: JSON.stringify({
-        sender: { name: name || "DeliverHub", email: envelopeAddress(from) },
+        sender: { name: name || "AmarGo", email: envelopeAddress(from) },
         to: [{ email: envelopeAddress(to) }],
         subject: sanitizeHeader(subject),
         textContent: String(text ?? ""),
@@ -139,7 +139,7 @@ async function sendViaBrevo({ to, subject, text }) {
 }
 
 async function sendViaResend({ to, subject, text }) {
-  const from = process.env.RESEND_FROM ?? process.env.SMTP_FROM ?? "DeliverHub <onboarding@resend.dev>";
+  const from = process.env.RESEND_FROM ?? process.env.SMTP_FROM ?? "AmarGo <onboarding@resend.dev>";
 
   try {
     const response = await fetch("https://api.resend.com/emails", {

@@ -89,7 +89,7 @@ try {
   console.log(`Found ${tables.length} tables`);
 
   const sqlParts = [
-    "-- DeliverHub DB data dump",
+    "-- AmarGo DB data dump",
     `-- generated ${new Date().toISOString()}`,
     "-- restore: psql \"$DATABASE_URL\" -f dump.sql  (schema must already exist, e.g. via `prisma db push`)",
     "BEGIN;",

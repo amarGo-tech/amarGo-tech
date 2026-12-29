@@ -1,11 +1,11 @@
-# DeliverHub UI Style Guide
+# AmarGo UI Style Guide
 
 Version: v0.1  
 Date: 2026-07-28
 
 ## 1. Visual Direction
 
-DeliverHub-ийн эхний UI хэв шинж нь цэвэр, ажиллагаанд төвлөрсөн, delivery/tracking мэдрэмжтэй байна. Customer тал нь minimal, төв хэсэгт card-уудтай, цайвар саарал background дээр white surface ашиглана. Admin/store тал нь илүү dashboard density-тэй боловч ижил color token, border, radius, spacing хэрэглэнэ.
+AmarGo-ийн эхний UI хэв шинж нь цэвэр, ажиллагаанд төвлөрсөн, delivery/tracking мэдрэмжтэй байна. Customer тал нь minimal, төв хэсэгт card-уудтай, цайвар саарал background дээр white surface ашиглана. Admin/store тал нь илүү dashboard density-тэй боловч ижил color token, border, radius, spacing хэрэглэнэ.
 
 Бүх хэрэглэгчид харагдах текст Монгол хэл дээр байна. Техникийн нэр томьёо зайлшгүй үед (`RBAC`, `QPay`, `tenant`, `DAN`, `OTP`, `API`) богино байдлаар ашиглаж болно, гэхдээ тайлбар, товч, navigation, status, error message, empty state, notification copy Монгол байна.
 

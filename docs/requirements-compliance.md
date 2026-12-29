@@ -1,4 +1,4 @@
-# DeliverHub requirements compliance
+# AmarGo requirements compliance
 
 Last checked: 2026-08-04
 

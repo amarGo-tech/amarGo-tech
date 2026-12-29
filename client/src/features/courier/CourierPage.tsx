@@ -25,6 +25,7 @@ type CourierDashboard = {
   jobs: QueueItem[];
   completedDeliveriesCount?: number;
   closedDeliveriesCount?: number;
+  recentDeliveries?: Array<{ deliveredAt: string; payoutMnt: string }>;
   verificationText: string;
   verificationStatus: string;
 };
@@ -369,7 +370,17 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
   const averagePayoutMnt = visibleJobs.length ? Math.round(totalPayoutMnt / visibleJobs.length) : 0;
   const pendingPayoutMnt = Math.max(0, totalPayoutMnt - deliveredPayoutMnt);
   const walletHistoryJobs = (deliveredJobs.length ? deliveredJobs : visibleJobs).slice(0, 4);
-  const walletWeeklyBars = [42, 62, 36, 78, 56, 94, 24];
+  // Monday to Sunday of the current week, in the phone's own time.
+  const today = new Date();
+  const todayIndex = (today.getDay() + 6) % 7;
+  const walletWeek = ["Да", "Мя", "Лх", "Пү", "Ба", "Бя", "Ня"].map((day, index) => {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - todayIndex + index).toDateString();
+    const done = (dashboard.data?.recentDeliveries ?? []).filter((delivery) => new Date(delivery.deliveredAt).toDateString() === date);
+    return { day, count: done.length, payoutMnt: done.reduce((sum, delivery) => sum + Number(delivery.payoutMnt), 0) };
+  });
+  const walletWeekBest = Math.max(1, ...walletWeek.map((entry) => entry.payoutMnt));
+  const walletWeekCount = walletWeek.reduce((sum, entry) => sum + entry.count, 0);
+  const walletWeekPayoutMnt = walletWeek.reduce((sum, entry) => sum + entry.payoutMnt, 0);
   const formatWalletMoney = (value: number) => `₮${value.toLocaleString("mn-MN")}`;
   const completedDeliveriesCount = dashboard.data?.completedDeliveriesCount ?? 0;
   const currentTierIndex = Math.max(0, rankTiers.findIndex((tier) => completedDeliveriesCount < tier.max));
@@ -948,14 +959,14 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
 
                   <section className="employee-wallet-weekly" aria-label="Долоо хоногийн гүйцэтгэл">
                     <h3>Долоо хоногийн гүйцэтгэл</h3>
-                    <div className="employee-wallet-bars">
-                      {walletWeeklyBars.map((height, index) => (
-                        <span key={index} style={{ height: `${height}%` }} />
-                      ))}
-                    </div>
-                    <div className="employee-wallet-days">
-                      {["Да", "Мя", "Лх", "Пү", "Ба", "Бя", "Ня"].map((day) => (
-                        <span key={day}>{day}</span>
+                    <p>{walletWeekCount} хүргэлт · {formatWalletMoney(walletWeekPayoutMnt)}</p>
+                    <div className="employee-week-chart">
+                      {walletWeek.map((entry, index) => (
+                        <div className={index === todayIndex ? "is-today" : ""} key={entry.day} title={formatWalletMoney(entry.payoutMnt)}>
+                          <b>{entry.count || ""}</b>
+                          <i><span style={{ height: `${Math.max(3, Math.round((entry.payoutMnt / walletWeekBest) * 100))}%` }} /></i>
+                          <small>{entry.day}</small>
+                        </div>
                       ))}
                     </div>
                   </section>
@@ -1137,7 +1148,7 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                     {(dashboard.data.verificationLogs ?? []).slice(0, 5).map((log) => (
                       <div key={log.id}>
                         <span>{log.type === "face" ? "Царай" : "Бичиг баримт"}</span>
-                        <strong>{log.status.endsWith("_VERIFIED") ? "Баталгаажсан" : log.status}</strong>
+                        <strong className={log.status.endsWith("_VERIFIED") ? "is-verified" : ""}>{log.status.endsWith("_VERIFIED") ? "Баталгаажсан" : log.status}</strong>
                         <small>{formatOrderDateTime(log.createdAt)}</small>
                       </div>
                     ))}

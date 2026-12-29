@@ -246,7 +246,7 @@ const partnerAgreementClauses = [
   "Та энэхүү платформ дээр зөвхөн хууль ёсны, жинхэнэ бараа бүтээгдэхүүн, үнэн зөв мэдээллээр бүртгүүлж байгааг баталгаажуулж байна.",
   "Хуурамч бичиг баримт, зөвшөөрөлгүй бараа, хуулбарласан бренд/загвар (contraband, хуурамч бараа) зарж борлуулсан нь илэрсэн тохиолдолд бүртгэл шууд цуцлагдаж, төлбөрийн эрх түдгэлзэнэ.",
   "Монгол Улсын хууль тогтоомж (Иргэний хууль, Татварын хууль, Хэрэглэгчийн эрхийг хамгаалах тухай хууль зэрэг)-ийг зөрчсөн үйл ажиллагаа явуулсан тохиолдолд Эрүүгийн хуулийн дагуу эрүүгийн хариуцлага хүлээлгэх өргөдөл/мэдээллийг холбогдох байгууллагад шилжүүлж болно.",
-  "Хуурамч данс, бусдын нэр/бичиг баримт ашигласан нь тогтоогдвол таны бүх орлого царцаагдаж, хохирогчид нөхөн төлбөр гаргуулах эрх DeliverHub-д хадгалагдана.",
+  "Хуурамч данс, бусдын нэр/бичиг баримт ашигласан нь тогтоогдвол таны бүх орлого царцаагдаж, хохирогчид нөхөн төлбөр гаргуулах эрх AmarGo-д хадгалагдана.",
   "Царай баталгаажуулалт болон бичиг баримт нь зөвхөн таны эзэмшигчийн эрхийг баталгаажуулах зорилготой бөгөөд аюулгүй байдлын дагуу хадгалагдана.",
 ];
 
@@ -1476,7 +1476,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const serviceFeeMnt = 500;
   const checkoutTotal = subtotal + (deliveryFee ?? 0) + serviceFeeMnt;
   const etaMinutes = Math.max(12, Math.round((km / activeDelivery.speedKmh) * 60 + 10));
-  const qpayMerchantName = selectedItems[0]?.storeName ?? selectedStore?.name ?? "DeliverHub market";
+  const qpayMerchantName = selectedItems[0]?.storeName ?? selectedStore?.name ?? "AmarGo market";
   const qpayQrSrc = qpayQrImageSource(qpayPayment?.qrImage);
   const qpaySelectedBankLink = qpayPayment ? qpayBankLinkFor(qpayPayment.urls, qpayBankOptions[0]) : undefined;
   const qpayBankLinks = (qpayPayment?.urls ?? []).filter((url) => Boolean(url.link));
@@ -1669,7 +1669,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     const paymentLabel = paymentMethods.find((method) => method.id === paymentMethod)?.label ?? "QPay";
     const deliveryAddressText = [addressText.trim(), addressUnit.trim()].filter(Boolean).join(" · ");
     const district = deliveryAddressText;
-    const storeName = selectedItems[0]?.storeName ?? selectedStore?.name ?? "DeliverHub market";
+    const storeName = selectedItems[0]?.storeName ?? selectedStore?.name ?? "AmarGo market";
     let orderResult: {
       orderNo: string;
       totalMnt: number;
@@ -2222,7 +2222,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
       <section className="landing-orders-page">
         <header>
           <div>
-            <span>DeliverHub</span>
+            <span>AmarGo</span>
             <h2>Захиалгын түүх</h2>
           </div>
           <button onClick={() => setTrackingOpen(false)} type="button">Хаах</button>
@@ -2478,7 +2478,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
 
           <section className="landing-courier-feature-block" aria-label="Давуу тал">
             <header>
-              <h3>Яагаад DeliverHub гэж?</h3>
+              <h3>Яагаад AmarGo гэж?</h3>
               <p>Бизнесээ өргөжүүлэхэд шаардлагатай логистикийн цогц шийдлийг нэг дороос.</p>
             </header>
             <div className="landing-courier-portal-grid">
@@ -2514,7 +2514,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
             </figure>
             <div>
               <h3>Мэргэжлийн хүргэлт,<br /> <b>Чөлөөт цагаараа орлого олох</b></h3>
-              <p>DeliverHub-д нэгдсэнээр та чанартай цүнхтэй, ухаалаг системээр ажлаа хянан, найдвартай орлого олох бүрэн боломжтой болно.</p>
+              <p>AmarGo-д нэгдсэнээр та чанартай цүнхтэй, ухаалаг системээр ажлаа хянан, найдвартай орлого олох бүрэн боломжтой болно.</p>
               <ul>
                 <li><span>◎</span><div><b>Хүссэн үедээ ажилла</b><small>Өдрийн боломжит цагтаа та хүргэлтийн ажил хийж, орлого нэмэгдүүлэх бүрэн боломжтой.</small></div></li>
                 <li><span>↗</span><div><b>Шууд дэмжлэг</b><small>Хүргэлтийн үед тулгарсан аливаа асуудалд 24/7 цагийн шуурхай тусламж үзүүлнэ.</small></div></li>
@@ -2534,7 +2534,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
 
           <footer className="landing-courier-site-footer">
             <span>© 2026. Бүх эрх хуулиар хамгаалагдсан.</span>
-            <nav aria-label="DeliverHub холбоосууд">
+            <nav aria-label="AmarGo холбоосууд">
               <a href="#stores">Нууцлалын бодлого</a>
               <a href="#stores">Үйлчилгээний нөхцөл</a>
               <a href="#stores">API баримт бичиг</a>
@@ -2554,7 +2554,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
             </div>
             <figure className="landing-partner-hero-media">
               <img
-                alt="DeliverHub бизнесийн түншлэл"
+                alt="AmarGo бизнесийн түншлэл"
                 src="https://lh3.googleusercontent.com/aida-public/AB6AXuBeMl8v56Q7tiTZfWvoddNJIHDAdhGwpfxnLDxt8hPY51Qulv8xUnK94UlogvX0LQuUXZa3FU4xFBgFfu-FLtArPNGlwJh388E_iLRPwVf_y6jirUQ15_S7gAyhtYlbcBw3FpmOgbNa_KbKPbAjFLxMs_fKY7i_YK-S4TFwr1Zn1JEK8EwnTv--7crgrPLFR8Txzl3fDRmfvSWtHdkb9C44ypVUgfajYhStasK2zBAnZixndjekogRK"
               />
             </figure>
@@ -3184,7 +3184,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
             ) : !session ? (
               <div className="landing-cart-empty">
                 <strong>Захиалгаа үргэлжлүүлэх үү?</strong>
-                <p>DeliverHub-д нэвтэрснээр сагсаа хадгалж, хүргэлтийн явцаа шууд хянах боломжтой.</p>
+                <p>AmarGo-д нэвтэрснээр сагсаа хадгалж, хүргэлтийн явцаа шууд хянах боломжтой.</p>
                 <button onClick={() => { setAuthMode("login"); setAuthOpen(true); setCartOpen(false); }} type="button">Үргэлжлүүлэх</button>
               </div>
             ) : (
@@ -3467,7 +3467,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
         </div>
       ) : null}
 
-      <section className="landing-hero-slider" aria-label="DeliverHub танилцуулга">
+      <section className="landing-hero-slider" aria-label="AmarGo танилцуулга">
         {landingHeroImages.map((image, index) => (
           <div className={`landing-hero-slide ${index === heroImageIndex ? "active" : ""}`} key={image}>
             <img alt="" src={image} />
@@ -3483,7 +3483,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
       </section>
 
       {section === "home" ? (
-        <div className="landing-intro" aria-label="DeliverHub платформын танилцуулга">
+        <div className="landing-intro" aria-label="AmarGo платформын танилцуулга">
           <Reveal className="landing-intro-block landing-intro-market-embed">{marketPageContent}</Reveal>
           <Reveal className="landing-intro-block">{courierPageContent}</Reveal>
           <Reveal className="landing-intro-block">{partnerPageContent}</Reveal>

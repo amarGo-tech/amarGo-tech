@@ -209,7 +209,7 @@ async function ensureDemoTenant() {
     where: { slug: demoTenantSlug },
     update: {},
     create: {
-      name: "DeliverHub Public",
+      name: "AmarGo Public",
       slug: demoTenantSlug,
     },
   });
@@ -656,7 +656,7 @@ export async function createCustomerOrder(userId, input) {
       const qpayInvoice = await createQpayInvoice({
         orderId: order.id,
         amountMnt: totalMnt,
-        description: `DeliverHub захиалга ${order.id}`,
+        description: `AmarGo захиалга ${order.id}`,
         customerCode: customer.phone,
       });
 
@@ -828,7 +828,7 @@ async function sendOrderPlacedEmail(order, quote) {
         "",
         "Захиалгын явцаа апп-ын «Миний захиалсан» хэсгээс шалгах боломжтой.",
         "",
-        "DeliverHub",
+        "AmarGo",
       ].join("\n"),
     });
     if (!sent) console.warn("order_placed_email_not_sent", { orderId: order.id });

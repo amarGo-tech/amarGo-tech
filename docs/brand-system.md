@@ -1,8 +1,8 @@
-# DeliverHub Brand System
+# AmarGo Brand System
 
 ## Logo Direction
 
-DeliverHub uses a circular delivery mark inspired by fast fulfillment and reusable commerce loops:
+AmarGo uses a circular delivery mark inspired by fast fulfillment and reusable commerce loops:
 
 | Element | Meaning |
 |---|---|

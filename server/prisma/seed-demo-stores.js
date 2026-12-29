@@ -154,8 +154,8 @@ function stockQuantity(store, index) {
 async function main() {
   const tenant = await prisma.tenant.upsert({
     where: { slug: tenantSlug },
-    update: { name: "DeliverHub Public" },
-    create: { name: "DeliverHub Public", slug: tenantSlug },
+    update: { name: "AmarGo Public" },
+    create: { name: "AmarGo Public", slug: tenantSlug },
   });
 
   for (let storeIndex = 0; storeIndex < storeConfigs.length; storeIndex += 1) {

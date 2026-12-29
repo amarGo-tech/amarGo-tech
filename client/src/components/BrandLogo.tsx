@@ -13,13 +13,13 @@ export function BrandLogo({ size = 36, showText = false, compact = false }: Bran
       style={{ "--brand-logo-size": `${size}px` } as CSSProperties}
     >
       <span className="brand-logo-mark" aria-hidden="true">
-        <img alt="" className="brand-logo-image" src="/deliverhub-logo.png" />
+        <img alt="" className="brand-logo-image" src="/amargo-logo.png" />
       </span>
       {showText && (
         <span className="brand-logo-text">
           <strong>
-            <span>Deliver</span>
-            <em>Hub</em>
+            <span>Amar</span>
+            <em>Go</em>
           </strong>
         </span>
       )}

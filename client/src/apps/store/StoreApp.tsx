@@ -77,11 +77,11 @@ function clearSessionProfile() {
 const canMaskText = typeof CSS !== "undefined" && CSS.supports("-webkit-text-security", "disc");
 
 const text = {
-  title: "DeliverHub Дэлгүүр",
+  title: "AmarGo Дэлгүүр",
   registerTitle: "Дэлгүүрийн бүртгэл үүсгэх",
   loginLead: "Нэвтрэх нэр болон нууц үгээ оруулж дэлгүүрийн самбарт нэвтэрнэ.",
   registerLead: "Дэлгүүрийн мэдээллээ бүртгүүлээд дараа нь нэвтрэх хэсгээр орно.",
-  heroKicker: "DELIVERHUB STORE",
+  heroKicker: "AMARGO STORE",
   heroTitle: "STORE DASHBOARD",
   heroCopy: "Marketplace, бараа, захиалга, орлого болон хүргэлтийн workflow-г нэг самбараас удирдана.",
   signIn: "Нэвтрэх",
@@ -124,7 +124,7 @@ const text = {
   usernamePlaceholder: "name@company.mn эсвэл 99112233",
   passwordPlaceholder: "Нууц үг оруулна уу",
   confirmPlaceholder: "Нууц үгээ давтан оруулна уу",
-  copyright: "© 2026 DeliverHub Logistics Inc. Бүх эрх хуулиар хамгаалагдсан.",
+  copyright: "© 2026 AmarGo Logistics Inc. Бүх эрх хуулиар хамгаалагдсан.",
 };
 function AuthIcon({ type }: { type: "store" | "user" | "name" | "lock" | "eye" | "eyeOff" }) {
   if (type === "store") {

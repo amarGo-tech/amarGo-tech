@@ -43,7 +43,7 @@ function stopChild(child) {
 function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log("\nStopping DeliverHub services...");
+  console.log("\nStopping AmarGo services...");
 
   for (const child of children.values()) {
     stopChild(child);
@@ -108,7 +108,7 @@ for (const service of services) {
 }
 
 if (!children.size) {
-  console.log("All DeliverHub dev services are already running.");
+  console.log("All AmarGo dev services are already running.");
 }
 
 process.on("SIGINT", shutdown);

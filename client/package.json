@@ -2,7 +2,7 @@
   "name": "@deliverhub/client",
   "private": true,
   "version": "0.1.0",
-  "description": "DeliverHub client applications",
+  "description": "AmarGo client applications",
   "type": "module",
   "scripts": {
     "test:devices": "node --test tests/checkout-devices.test.mjs",

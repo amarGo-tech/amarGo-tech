@@ -730,7 +730,7 @@ export async function createStoreSubscriptionInvoice(tenantId) {
   const qpayInvoice = await createQpayInvoice({
     invoiceNo,
     amountMnt: storeSubscriptionAmountMnt,
-    description: `DeliverHub сарын эрх ${tenant.name}`,
+    description: `AmarGo сарын эрх ${tenant.name}`,
     receiverCode: tenant.slug,
   });
 

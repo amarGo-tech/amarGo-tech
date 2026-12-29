@@ -1,6 +1,6 @@
-# DeliverHub Microservice MVC Architecture
+# AmarGo Microservice MVC Architecture
 
-DeliverHub API is organized as microservice-ready bounded contexts. Each context owns its API routes, controllers, and services so it can later be extracted into a standalone service without changing the client contract.
+AmarGo API is organized as microservice-ready bounded contexts. Each context owns its API routes, controllers, and services so it can later be extracted into a standalone service without changing the client contract.
 
 ## Server Layout
 

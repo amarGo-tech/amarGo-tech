@@ -15,7 +15,7 @@ const activeAssignmentStatuses = [
 ];
 
 const defaultTenant = {
-  name: "DeliverHub Public",
+  name: "AmarGo Public",
   slug: "deliverhub-public",
 };
 
@@ -241,13 +241,15 @@ export async function advanceExpiredCourierOffers(tenantId) {
   return { expiredCount, reofferedCount };
 }
 
+const dashboardOrderInclude = { include: { store: true, branch: true, customer: { select: { phone: true } }, customerAddress: true, items: { include: { variant: true } } } };
+
 function includeCourierDashboard() {
   return {
     assignments: {
       take: 12,
       orderBy: { createdAt: "desc" },
       include: {
-        order: { include: { store: true, branch: true, customer: { select: { phone: true } }, customerAddress: true, items: { include: { variant: true } } } },
+        order: dashboardOrderInclude,
         trackingSessions: {
           take: 1,
           orderBy: { startedAt: "desc" },
@@ -779,9 +781,16 @@ export async function findCourierDashboardByUserId(userId) {
     where: { employeeId: employee.id, status: { in: ["CANCELLED", "REJECTED", "FAILED"] } },
   });
 
+  // For the weekly chart. Eight days covers the current week in any time zone.
+  const recentDeliveries = await prisma.deliveryAssignment.findMany({
+    where: { employeeId: employee.id, status: "DELIVERED", deliveredAt: { gte: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) } },
+    include: { order: dashboardOrderInclude },
+  });
+
   return {
     ...employee,
     assignments: employee.assignments,
+    recentDeliveries,
     completedDeliveriesCount,
     closedDeliveriesCount,
   };
@@ -1040,7 +1049,7 @@ export async function markCourierArrivedAtStore(userId, assignmentId) {
 
   const sent = await sendMail({
     to: storeEmail,
-    subject: "DeliverHub бараа олгох код",
+    subject: "AmarGo бараа олгох код",
     text: [
       `Бараа олгох код: ${pickupOtp}`,
       "",
@@ -1137,7 +1146,7 @@ export async function markCourierArrivedAtDropoff(userId, assignmentId) {
   const customerEmail = assignment.order?.customer?.email;
   const sent = Boolean(customerEmail) && await sendMail({
       to: customerEmail,
-      subject: "DeliverHub хүргэлтийн баталгаажуулах код",
+      subject: "AmarGo хүргэлтийн баталгаажуулах код",
       text: [
         `Таны баталгаажуулах код: ${dropoffOtp}`,
         "",

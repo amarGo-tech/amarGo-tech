@@ -1,4 +1,4 @@
-# DeliverHub Engineering Standards
+# AmarGo Engineering Standards
 
 Version: v0.1  
 Date: 2026-07-28

@@ -1,4 +1,4 @@
-# DeliverHub PostgreSQL + Prisma Setup
+# AmarGo PostgreSQL + Prisma Setup
 
 Version: v0.1  
 Date: 2026-07-28

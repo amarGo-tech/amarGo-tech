@@ -1,4 +1,4 @@
-# DeliverHub Project Blueprint
+# AmarGo Project Blueprint
 
 Version: v0.1  
 Date: 2026-07-28  
@@ -6,7 +6,7 @@ Architecture: TypeScript micro service  + React client + real PostgreSQL backend
 
 ## 1. Project Goal
 
-DeliverHub нь олон дэлгүүр буюу tenant-тэй e-commerce delivery SaaS платформ байна. Систем нь бараа, захиалга, хүргэлт, courier баталгаажуулалт, GPS tracking, QPay төлбөр, wallet/ledger, subscription, audit зэргийг нэг backend дотор module boundary-тайгаар хөгжүүлнэ.
+AmarGo нь олон дэлгүүр буюу tenant-тэй e-commerce delivery SaaS платформ байна. Систем нь бараа, захиалга, хүргэлт, courier баталгаажуулалт, GPS tracking, QPay төлбөр, wallet/ledger, subscription, audit зэргийг нэг backend дотор module boundary-тайгаар хөгжүүлнэ.
 
 MVP-ийн гол зарчим:
 
