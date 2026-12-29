@@ -1115,6 +1115,9 @@ export async function markCourierArrivedAtDropoff(userId, assignmentId) {
         orderId: assignment.orderId,
         status: "ARRIVING",
         note: "Хүргэлтийн ажилтан хэрэглэгч дээр ирж хүлээн авах OTP хүлээж байна.",
+        // Shown to the customer in the app, so a wrong or late email cannot
+        // stop them from receiving the order.
+        evidence: { dropoffOtp },
       },
     });
 
@@ -1138,7 +1141,7 @@ export async function markCourierArrivedAtDropoff(userId, assignmentId) {
         "Кодоо зөвхөн өөрийн хүргэлтийн ажилтандаа өгнө үү.",
       ].join("\n"),
   });
-  if (!sent) throw createHttpError(502, "Хэрэглэгч рүү код илгээж чадсангүй. Дахин илгээнэ үү.");
+  if (!sent) throw createHttpError(502, "Имэйл илгээж чадсангүй. Хэрэглэгч кодоо аппын \"Миний захиалсан\" хэсгээс харна.");
 
   return assignment;
 }

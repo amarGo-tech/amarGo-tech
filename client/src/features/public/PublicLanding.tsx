@@ -97,6 +97,7 @@ type TrackingResponse = {
     longitude: number;
     updatedAt: string;
   };
+  dropoffCode?: string | null;
 };
 
 type OrderHistoryItem = {
@@ -1134,7 +1135,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
       email: session.customer.email ?? "",
       phone: session.customer.phone,
     });
-    setCheckoutEmail("");
+    setCheckoutEmail(session.customer.email ?? "");
     setCheckoutPhone("");
   }, [session]);
 
@@ -2257,6 +2258,13 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
             Дууссан <span>{completedOrders.length}</span>
           </button>
         </nav>
+
+        {tracking?.dropoffCode ? (
+          <div className="landing-dropoff-code" role="status">
+            <span>Хүргэлтийн ажилтан ирлээ. Энэ кодыг ажилтанд хэлнэ үү.</span>
+            <strong>{tracking.dropoffCode}</strong>
+          </div>
+        ) : null}
 
         <InteractiveRouteMap
           className="customer-track-map"

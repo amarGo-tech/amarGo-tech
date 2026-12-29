@@ -24904,3 +24904,22 @@ h2 {
 .store-category-picker button { min-height: 34px; padding: 0 14px; border: 1px solid rgba(148, 163, 184, 0.4); border-radius: 999px; background: transparent; color: inherit; font-weight: 800; cursor: pointer; }
 .store-category-picker button.active { border-color: transparent; background: linear-gradient(135deg, #f59e0b, #f97316); color: white; }
 .store-edit-form select { box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px 12px; font: inherit; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 8px; background: #111827; color: white; }
+
+.landing-dropoff-code {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  margin-bottom: 14px;
+  border: 2px solid #f97316;
+  border-radius: 18px;
+  padding: 18px;
+  background: rgba(249, 115, 22, 0.14);
+  font-weight: 800;
+  text-align: center;
+}
+
+.landing-dropoff-code strong {
+  color: #f97316;
+  font-size: 44px;
+  letter-spacing: 0.2em;
+}

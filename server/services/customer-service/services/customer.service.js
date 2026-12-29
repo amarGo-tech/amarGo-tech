@@ -11,6 +11,7 @@ import {
 } from "@deliverhub/server-platform/auth/credentials";
 import { prisma } from "@deliverhub/server-platform/database/prisma";
 import { signJwt } from "@deliverhub/server-platform/http/jwt";
+import { otpMatches } from "@deliverhub/server-platform/security/otp";
 import { createNotificationFromEvent } from "@deliverhub/server-platform/notifications/notification-center";
 import { customerEventBus } from "../messaging.js";
 import { findCustomerOrderHistory, findCustomerWithLatestOrder } from "../repositories/customer.repository.js";
@@ -958,6 +959,14 @@ export async function listCustomerOrderHistory(userId, { limit = 10 } = {}) {
   };
 }
 
+// The code of the latest courier arrival, while the order still waits for it.
+function currentDropoffCode(order) {
+  if (order.status !== OrderStatus.ARRIVING) return null;
+  return order.statusHistory
+    .map((item) => item.evidence?.dropoffOtp)
+    .find((code) => otpMatches(code, order.deliveryOtpHash)) ?? null;
+}
+
 async function loadCurrentCustomerTracking(userId) {
   const customer = await findCustomerWithLatestOrder(userId);
   const order = customer?.orders[0];
@@ -1002,6 +1011,7 @@ async function loadCurrentCustomerTracking(userId) {
     },
     courierLocation: assignment ? customerCourierLocation(order, assignment) : null,
     secretCode: [],
+    dropoffCode: currentDropoffCode(order),
     maskedPhone: maskPhone(customer?.phone),
   };
 }
