@@ -2,7 +2,7 @@ import { verifyJwt } from "@deliverhub/server-platform/http/jwt";
 import { redisClient } from "@deliverhub/server-platform/redis/client";
 
 const buckets = new Map();
-const redisPrefix = process.env.REDIS_KEY_PREFIX ?? "deliverhub";
+const redisPrefix = process.env.REDIS_KEY_PREFIX ?? "amargo";
 const storeReads = new Set(["/api/store/dashboard", "/api/store/notifications"]);
 
 function clientKey(request) {

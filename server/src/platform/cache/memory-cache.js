@@ -1,7 +1,7 @@
 import { redisClient } from "../redis/client.js";
 
 const store = new Map();
-const redisPrefix = process.env.REDIS_KEY_PREFIX ?? "deliverhub";
+const redisPrefix = process.env.REDIS_KEY_PREFIX ?? "amargo";
 
 function isExpired(entry) {
   return entry.expiresAt <= Date.now();
