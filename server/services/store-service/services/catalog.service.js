@@ -4,6 +4,8 @@ import { findStoreOtpEmail } from "@deliverhub/server-platform/notifications/sto
 
 // Keep in step with client/src/shared/marketCategories.ts.
 export const marketCategories = ["Хүнс", "Гэр ахуй", "Хоол захиалга", "Эмийн сан", "Цэцгийн дэлгүүр", "Спорт бараа", "Цахилгаан бараа", "Хувцас", "Гар утас, дагалдах", "Гоо сайхан", "Бусад"];
+// Products may also be filed under a subcategory.
+const productCategories = [...marketCategories, "Ундаа", "Мах, махан бүтээгдэхүүн", "Сүү, сүүн бүтээгдэхүүн", "Жимс, ногоо", "Гурил, будаа", "Амттан, зууш", "Гал тогоо", "Унтлагын өрөө", "Цэвэрлэгээ", "Тавилга, чимэглэл", "Бэлэн хоол", "Хөнгөн зууш", "Кафе, ундаа", "Витамин, нэмэлт", "Эмнэлгийн хэрэгсэл", "Ариутгал, хамгаалалт", "Тасалгааны ургамал", "Бэлгийн багц", "Цэцгийн баглаа", "Фитнес", "Бөмбөг", "Дугуй", "Аялал, уулын хэрэгсэл", "Спорт гутал, цүнх", "Чихэвч, спикер", "Компьютерын хэрэгсэл", "Цэнэглэгч, тэжээл", "Гэрийн цахилгаан", "Хүүхдийн хувцас", "Гутал", "Малгай, ороолт", "Доод хувцас", "Дээд хувцас", "Таблет", "Гэр, шил хамгаалагч", "Цэнэглэгч, кабель", "Гар утас", "Үнэртэй ус", "Нүүр будалт", "Арьс арчилгаа", "Үс, бие арчилгаа", "Ном, бичиг хэрэг", "Барилгын дэлгүүр", "Хүүхдийн бараа", "Амьтны бараа"];
 const maxImageLength = 600_000;
 
 function httpError(statusCode, message) {
@@ -128,7 +130,7 @@ export async function saveStoreProduct(tenantId, payload = {}) {
   const store = await findStore(tenantId);
   const name = String(payload.name ?? "").trim();
   if (!name) throw httpError(400, "Барааны нэрээ оруулна уу.");
-  if (!marketCategories.includes(payload.category)) throw httpError(400, "Ангиллаа жагсаалтаас сонгоно уу.");
+  if (!productCategories.includes(payload.category)) throw httpError(400, "Ангиллаа жагсаалтаас сонгоно уу.");
   const priceMnt = BigInt(wholeNumber(payload.priceMnt, "Үнээ зөв оруулна уу."));
   if (priceMnt <= 0n) throw httpError(400, "Үнээ зөв оруулна уу.");
   const stockCount = wholeNumber(payload.stockCount ?? 0, "Үлдэгдлээ зөв оруулна уу.");

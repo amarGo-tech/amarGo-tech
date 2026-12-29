@@ -5,7 +5,7 @@ import { StateBlock } from "../../components/StateBlock";
 import { postJson } from "../../shared/api";
 import { useApiResource } from "../../shared/useApiResource";
 import { nominStoreProfile } from "../../shared/nominCatalog";
-import { marketCategoryLabels } from "../../shared/marketCategories";
+import { isMarketCategory } from "../../shared/marketCategories";
 import { ConfirmDeleteModal, emptyProfile, ProductFormModal, readStored, StoreSettingsPanel, writeStored, type ProductItem, type StoreProfile } from "./StoreEditors";
 import { formatOrderDateTime } from "../../shared/orderStatus";
 import type { StoreOrder } from "../../shared/types";
@@ -208,7 +208,7 @@ function productPayload(product: ProductItem) {
   return {
     id: product.id || undefined,
     name: product.name,
-    category: marketCategoryLabels.includes(product.category) ? product.category : legacyCategories[product.category] ?? "Бусад",
+    category: isMarketCategory(product.category) ? product.category : legacyCategories[product.category] ?? "Бусад",
     priceMnt: Number(product.price.replace(/\D/g, "")),
     stockCount: product.stockCount,
     description: product.description,

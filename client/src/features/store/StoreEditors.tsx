@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
-import { marketCategoryLabels } from "../../shared/marketCategories";
+import { isMarketCategory, marketCategoryLabels, subcategoriesOf } from "../../shared/marketCategories";
 
 export type ProductItem = {
   id: string;
@@ -102,7 +102,7 @@ export function ProductFormModal({ product, categories, onClose, onSave }: {
 }) {
   const [name, setName] = useState(product?.name ?? "");
   const options = categories.length ? categories : marketCategoryLabels;
-  const [category, setCategory] = useState(product && marketCategoryLabels.includes(product.category) ? product.category : options[0]);
+  const [category, setCategory] = useState(product && isMarketCategory(product.category) ? product.category : subcategoriesOf(options[0])[0] ?? options[0]);
   const [price, setPrice] = useState(product?.price.replace(/\D/g, "") ?? "");
   const [stock, setStock] = useState(product ? String(product.stockCount) : "");
   const [description, setDescription] = useState(product?.description ?? "");
@@ -140,7 +140,12 @@ export function ProductFormModal({ product, categories, onClose, onSave }: {
           <label>Барааны нэр<input onChange={(event) => setName(event.target.value)} required value={name} /></label>
           <label>Ангилал
             <select onChange={(event) => setCategory(event.target.value)} value={category}>
-              {[...new Set([...options, category])].map((option) => <option key={option} value={option}>{option}</option>)}
+              {(product && isMarketCategory(product.category) ? [...new Set([...options, ...marketCategoryLabels.filter((main) => main === product.category || subcategoriesOf(main).includes(product.category))])] : options).map((main) => (
+                <optgroup key={main} label={main}>
+                  {subcategoriesOf(main).map((sub) => <option key={sub} value={sub}>{sub}</option>)}
+                  <option value={main}>{main} (бусад)</option>
+                </optgroup>
+              ))}
             </select>
           </label>
           <label>Үнэ (₮)<input inputMode="numeric" onChange={(event) => setPrice(event.target.value.replace(/\D/g, ""))} required value={price} /></label>

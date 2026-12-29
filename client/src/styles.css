@@ -25058,3 +25058,55 @@ h2 {
   .nomad-scroll-page .market-page .landing-product-grid .landing-product-wish { top: 3px; right: 3px; width: 24px !important; height: 24px !important; min-height: 24px !important; padding: 0 !important; }
   .nomad-scroll-page .market-page .landing-product-grid .landing-product-wish svg { width: 13px; height: 13px; }
 }
+
+/* Subcategories open under the chosen market category. */
+.nomad-scroll-page .market-page .landing-store-filters .market-subcategories {
+  display: flex; flex-direction: column; gap: 4px; margin: 0 0 4px; padding-left: 12px;
+  border-left: 2px solid #f97316;
+}
+
+.nomad-scroll-page .market-page .landing-store-filters .market-subcategories button {
+  flex: 0 0 auto; height: auto; min-height: 30px; padding: 4px 10px; border: 0; border-radius: 8px;
+  background: transparent; box-shadow: none; color: inherit; font-size: 12px; font-weight: 700; text-align: left;
+}
+
+.nomad-scroll-page .market-page .landing-store-filters .market-subcategories button.active {
+  background: rgba(249, 115, 22, 0.18); color: #f97316;
+}
+
+/* Phones: the subcategories wrap below all the category chips. */
+@media (max-width: 900px) {
+  .nomad-scroll-page .market-page .landing-store-filters .market-subcategories {
+    order: 1; flex: 0 0 100%; flex-direction: row; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; padding: 8px 0 0;
+    border-left: 0; border-top: 1px solid rgba(249, 115, 22, 0.5);
+  }
+
+  .nomad-scroll-page .market-page .landing-store-filters .market-subcategories button {
+    height: 30px !important; border: 1px solid rgba(148, 163, 184, 0.35) !important; border-radius: 999px !important;
+  }
+}
+
+/* Long subcategory names wrap inside the sidebar instead of widening it. */
+.nomad-scroll-page .market-page .landing-store-filters {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-x: hidden;
+}
+
+.nomad-scroll-page .market-page .landing-store-filters > button,
+.nomad-scroll-page .market-page .landing-store-filters .market-subcategories,
+.nomad-scroll-page .market-page .landing-store-filters .market-subcategories button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+
+@media (min-width: 901px) {
+  .nomad-scroll-page .market-page .landing-store-filters .market-subcategories button {
+    height: auto !important;
+    padding-inline: 10px !important;
+    white-space: normal !important;
+    text-overflow: clip !important;
+    line-height: 1.25 !important;
+    overflow-wrap: anywhere;
+  }
+}

@@ -1,6 +1,6 @@
 import { deliveryPrice } from "../../shared/deliveryPricing";
-import { marketCategoryLabels } from "../../shared/marketCategories";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { marketCategoryLabels, subcategoriesOf, subcategoryFor } from "../../shared/marketCategories";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { useRef } from "react";
 import { createCameraSession } from "../../shared/cameraSession";
@@ -217,7 +217,7 @@ const qpayBankOptions: Array<{ id: QpayBankId; label: string; mark: string; alia
 const productsPerMarketPage = marketRowsPerPage * marketCardsPerRow;
 const marketCategoryFilters = ["Бүгд", ...marketCategoryLabels];
 const groupedMarketCategories: Record<string, string[]> = {
-  "Хүнс": ["Хүнс", "Мах", "Талх", "Сүү"],
+  "Хүнс": ["Хүнс", "Мах", "Талх", "Сүү", "Амттан", "Ундаа", "Жимс", "Ногоо"],
   "Гэр ахуй": ["Гэр ахуй"],
   "Хоол захиалга": ["24/7 дэлгүүр", "Хоол", "Бэлэн хоол"],
   "Эмийн сан": ["Эмийн сан"],
@@ -402,11 +402,11 @@ function stableStockCount(seed: string) {
 
 function marketCategoryMatches(category: string, filter: string) {
   if (filter === "Бүгд") return true;
-  const directMatches = groupedMarketCategories[filter] ?? [];
+  const directMatches = [...(groupedMarketCategories[filter] ?? []), ...subcategoriesOf(filter)];
   if (directMatches.includes(category)) return true;
   if (filter !== "Бусад") return false;
 
-  return !Object.values(groupedMarketCategories).some((categories) => categories.includes(category));
+  return !marketCategoryLabels.some((label) => label !== "Бусад" && [...(groupedMarketCategories[label] ?? []), ...subcategoriesOf(label)].includes(category));
 }
 
 function normalizeMarketSearch(value: string) {
@@ -423,7 +423,15 @@ function primaryMarketFilterForStore(store: StoreDirectoryItem) {
 }
 
 function storeMatchesMarketFilter(store: StoreDirectoryItem, filter: string) {
-  return filter === "Бүгд" || store.categories.includes(filter) || primaryMarketFilterForStore(store) === filter;
+  return filter === "Бүгд"
+    || store.categories.some((category) => category === filter || subcategoriesOf(filter).includes(category))
+    || primaryMarketFilterForStore(store) === filter;
+}
+
+type MarketProductLike = { category: string; name: string };
+
+function productInSubcategory(product: MarketProductLike, main: string, sub: string) {
+  return marketCategoryMatches(product.category, main) && subcategoryFor(main, product.category, product.name) === sub;
 }
 
 function storeMatchesMarketSearch(store: StoreDirectoryItem, search: string) {
@@ -1057,6 +1065,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const [stores, setStores] = useState<StoreDirectoryItem[]>([]);
   const [storeSearch, setStoreSearch] = useState("");
   const [storeFilter, setStoreFilter] = useState("Хүнс");
+  const [storeSubfilter, setStoreSubfilter] = useState("");
   const [selectedStoreId, setSelectedStoreId] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const [marketPage, setMarketPage] = useState(1);
@@ -1386,7 +1395,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
 
   useEffect(() => {
     setMarketPage(1);
-  }, [storeFilter, productSearch]);
+  }, [storeFilter, storeSubfilter, productSearch]);
 
   const demoMarketStores = useMemo(buildDemoMarketStores, []);
   const marketStoreDirectory = useMemo(() => {
@@ -1406,7 +1415,9 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const filteredStores = useMemo(() => {
     const normalizedSearch = normalizeMarketSearch(storeSearch);
     return marketStoreDirectory.filter((store) => (
-      (normalizedSearch || storeMatchesMarketFilter(store, storeFilter))
+      (normalizedSearch || (storeSubfilter
+        ? store.products.some((product) => productInSubcategory(product, storeFilter, storeSubfilter))
+        : storeMatchesMarketFilter(store, storeFilter)))
       && storeMatchesMarketSearch(store, normalizedSearch)
     )).sort((first, second) => {
       const priorityCompare = marketStorePriority(first) - marketStorePriority(second);
@@ -1414,7 +1425,14 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
       const categoryCompare = (first.categories[0] ?? "").localeCompare(second.categories[0] ?? "", "mn");
       return categoryCompare || first.name.localeCompare(second.name, "mn");
     });
-  }, [marketStoreDirectory, storeFilter, storeSearch]);
+  }, [marketStoreDirectory, storeFilter, storeSubfilter, storeSearch]);
+  // Only subcategories that have something to show are offered.
+  const availableSubcategories = useMemo(
+    () => subcategoriesOf(storeFilter).filter((sub) => marketStoreDirectory.some(
+      (store) => store.products.some((product) => productInSubcategory(product, storeFilter, sub)),
+    )),
+    [marketStoreDirectory, storeFilter],
+  );
   const selectedStore = filteredStores.find((store) => store.id === selectedStoreId) ?? filteredStores[0] ?? null;
   const storeProductGroups = useMemo(() => {
     const normalizedProductSearch = productSearch.trim().toLowerCase();
@@ -1422,7 +1440,12 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     return activeStores.map((store) => ({
       store,
       storeIndex: filteredStores.findIndex((item) => item.id === store.id),
-      products: store.products.map((product) => ({
+      products: store.products.filter((product) => {
+          if (storeSubfilter) return productInSubcategory(product, storeFilter, storeSubfilter);
+          // A store with nothing filed under this category still shows everything it has.
+          return marketCategoryMatches(product.category, storeFilter)
+            || !store.products.some((item) => marketCategoryMatches(item.category, storeFilter));
+        }).map((product) => ({
           id: product.id,
           sku: product.id.slice(-8),
           name: cleanProductName(product.name),
@@ -1441,7 +1464,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
           || store.name.toLowerCase().includes(normalizedProductSearch)
         )),
     })).filter((group) => group.products.length > 0);
-  }, [filteredStores, productSearch, selectedStore]);
+  }, [filteredStores, productSearch, selectedStore, storeFilter, storeSubfilter]);
   const marketProductRows = useMemo(
     () => storeProductGroups.flatMap((group) => group.products.map((product) => ({
       product,
@@ -1520,7 +1543,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
 
   useEffect(() => {
     setMarketPage(1);
-  }, [productSearch, storeFilter, storeSearch]);
+  }, [productSearch, storeFilter, storeSubfilter, storeSearch]);
 
   useEffect(() => {
     setMarketPage((current) => Math.min(current, totalMarketPages));
@@ -2325,9 +2348,25 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
           <aside className="market-sidebar">
             <section className="landing-store-filters" aria-label="Маркетийн төрөл">
               {storeCategories.map((category) => (
-                <button className={storeFilter === category ? "active" : ""} key={category} onClick={() => setStoreFilter(category)} type="button">
-                  {category}
-                </button>
+                <Fragment key={category}>
+                  <button
+                    aria-expanded={subcategoriesOf(category).length ? storeFilter === category : undefined}
+                    className={storeFilter === category ? "active" : ""}
+                    onClick={() => { setStoreFilter(category); setStoreSubfilter(""); }}
+                    type="button"
+                  >
+                    {category}
+                  </button>
+                  {storeFilter === category && availableSubcategories.length ? (
+                    <div className="market-subcategories" role="group" aria-label={`${category} дэд ангилал`}>
+                      {["", ...availableSubcategories].map((sub) => (
+                        <button className={storeSubfilter === sub ? "active" : ""} key={sub} onClick={() => setStoreSubfilter(sub)} type="button">
+                          {sub || "Бүх төрөл"}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </Fragment>
               ))}
             </section>
           </aside>
