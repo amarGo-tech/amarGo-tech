@@ -60,11 +60,15 @@ function requireField(value, message) {
   return trimmed;
 }
 
+function conflictError(message) {
+  return Object.assign(new Error(message), { statusCode: 409 });
+}
+
 export async function registerStoreAccount(payload = {}) {
   const storeName = requireField(payload.storeName, "Дэлгүүрийн нэрээ оруулна уу.");
   const ownerName = requireField(payload.ownerName, "Эзэмшигчийн нэрээ оруулна уу.");
   const address = requireField(payload.address, "Хаягаа оруулна уу.");
-  const phone = requireField(payload.phone, "Утасны дугаараа оруулна уу.");
+  const contactPhone = normalizePhone(requireField(payload.phone, "Утасны дугаараа оруулна уу."));
   const username = normalizeStoreLoginId(payload.username);
   const password = String(payload.password ?? "");
 
@@ -77,11 +81,20 @@ export async function registerStoreAccount(payload = {}) {
   validateStrongPassword(password);
 
   const isEmail = username.includes("@");
-  const existing = await prisma.user.findFirst({ where: isEmail ? { email: username } : { phone: username } });
-  if (existing) {
-    const error = new Error("Энэ нэвтрэх ID бүртгэлтэй байна.");
-    error.statusCode = 409;
+  // users.email and users.phone are both unique. A Gmail registration also
+  // stores the contact phone, so both values must be free.
+  const phone = isEmail ? contactPhone : username;
+  if (!isPhoneNumber(phone)) {
+    const error = new Error("Утасны дугаараа зөв оруулна уу.");
+    error.statusCode = 400;
     throw error;
+  }
+
+  if (await prisma.user.findFirst({ where: isEmail ? { email: username } : { phone: username } })) {
+    throw conflictError("Энэ нэвтрэх ID бүртгэлтэй байна.");
+  }
+  if (isEmail && await prisma.user.findFirst({ where: { phone } })) {
+    throw conflictError("Энэ утасны дугаар бүртгэлтэй байна. Өөр дугаар оруулна уу.");
   }
 
   const slugSuffix = Date.now().toString(36);
@@ -98,13 +111,17 @@ export async function registerStoreAccount(payload = {}) {
       data: {
         fullName: ownerName,
         email: isEmail ? username : null,
-        phone: isEmail ? phone : username,
+        phone,
         passwordHash: hashPassword(password),
         tenantMemberships: { create: { tenantId: tenant.id, role: "STORE_ADMIN" } },
       },
     });
 
     return { tenant, store, user };
+  }).catch((error) => {
+    // Another registration took the same ID or phone after the checks above.
+    if (error.code === "P2002") throw conflictError("Энэ нэвтрэх ID эсвэл утасны дугаар бүртгэлтэй байна.");
+    throw error;
   });
 
   return {
