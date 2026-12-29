@@ -10,7 +10,7 @@ async function smtpScenario(t, { acceptance = "250 queued\r\n", close = false } 
   const originalEnv = { ...process.env };
   Object.assign(process.env, {
     SMTP_HOST: "smtp.example.test", SMTP_PORT: "465", SMTP_SECURE: "true",
-    SMTP_USER: "sender@example.test", SMTP_PASS: "test-password", RESEND_API_KEY: "",
+    SMTP_USER: "sender@example.test", SMTP_PASS: "test-password", RESEND_API_KEY: "", BREVO_API_KEY: "",
   });
   t.after(() => {
     tls.connect = originalConnect;

@@ -103,6 +103,41 @@ export function isResendConfigured() {
   return Boolean(process.env.RESEND_API_KEY);
 }
 
+export function isBrevoConfigured() {
+  return Boolean(process.env.BREVO_API_KEY && process.env.EMAIL_FROM);
+}
+
+// EMAIL_FROM is a verified Brevo sender, either "a@b.c" or "Name <a@b.c>".
+async function sendViaBrevo({ to, subject, text }) {
+  const from = sanitizeHeader(process.env.EMAIL_FROM);
+  const name = from.includes("<") ? from.slice(0, from.indexOf("<")).replace(/"/g, "").trim() : "";
+
+  try {
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": process.env.BREVO_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sender: { name: name || "DeliverHub", email: envelopeAddress(from) },
+        to: [{ email: envelopeAddress(to) }],
+        subject: sanitizeHeader(subject),
+        textContent: String(text ?? ""),
+      }),
+      signal: AbortSignal.timeout(Number(process.env.SMTP_TIMEOUT_MS ?? 10_000)),
+    });
+
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      logger.error("brevo_send_failed", { status: response.status, body, to: envelopeAddress(to) });
+      return false;
+    }
+
+    return true;
+  } catch (error) {
+    logger.error("brevo_send_failed", { message: error.message, to: envelopeAddress(to) });
+    return false;
+  }
+}
+
 async function sendViaResend({ to, subject, text }) {
   const from = process.env.RESEND_FROM ?? process.env.SMTP_FROM ?? "DeliverHub <onboarding@resend.dev>";
 
@@ -188,12 +223,14 @@ async function sendViaSmtp({ to, subject, text }) {
   }
 }
 
-// Resend (HTTP API) is preferred when configured: it's sent from Render's own
+// Brevo is tried first when configured. Otherwise Resend (HTTP API) is preferred: it's sent from Render's own
 // servers with proper DKIM/SPF on a dedicated domain, so it lands in the inbox
 // far more reliably than raw Gmail SMTP. If Resend fails (e.g. sandbox mode
 // rejecting an unverified recipient before a domain is verified), fall back
 // to Gmail SMTP so mail still goes out instead of silently disappearing.
 export async function sendMail({ to, subject, text }) {
+  if (isBrevoConfigured() && await sendViaBrevo({ to, subject, text })) return true;
+
   if (isResendConfigured()) {
     const sent = await sendViaResend({ to, subject, text });
     if (sent) return true;
