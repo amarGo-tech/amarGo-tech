@@ -1137,8 +1137,8 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                     {(dashboard.data.verificationLogs ?? []).slice(0, 5).map((log) => (
                       <div key={log.id}>
                         <span>{log.type === "face" ? "Царай" : "Бичиг баримт"}</span>
-                        <strong>{log.status}</strong>
-                        <small>{log.provider} · {new Date(log.createdAt).toLocaleString("mn-MN")}</small>
+                        <strong>{log.status.endsWith("_VERIFIED") ? "Баталгаажсан" : log.status}</strong>
+                        <small>{formatOrderDateTime(log.createdAt)}</small>
                       </div>
                     ))}
                     {!(dashboard.data.verificationLogs ?? []).length && <p>Verification log хоосон байна.</p>}

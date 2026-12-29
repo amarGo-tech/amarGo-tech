@@ -24954,3 +24954,70 @@ h2 {
   font-size: 13px;
   font-weight: 800;
 }
+
+/* Phones: the first screen is the hero alone, its caption above the tab bar. */
+@media (max-width: 760px) {
+  .nomad-scroll-page .landing-hero-slider {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .nomad-scroll-page .landing-hero-footer-text {
+    bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Courier profile: compact, and never wider than the screen. */
+.employee-mobile-shell .employee-profile-page {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+}
+
+.employee-mobile-shell .employee-profile-page > * {
+  min-width: 0;
+  margin-inline: 0;
+}
+
+.employee-mobile-shell .employee-profile-info,
+.employee-mobile-shell .employee-profile-rating-card,
+.employee-mobile-shell .employee-profile-metrics article,
+.employee-mobile-shell .employee-profile-reviews article {
+  padding: 10px 12px;
+}
+
+.employee-mobile-shell .employee-profile-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.employee-mobile-shell .employee-profile-metrics strong {
+  font-size: 16px;
+}
+
+.employee-mobile-shell .employee-verification-audit div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding-block: 7px;
+}
+
+.employee-mobile-shell .employee-verification-audit strong {
+  font-size: 12px;
+}
+
+.employee-mobile-shell .employee-verification-audit small {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.employee-mobile-shell .employee-profile-section-title h3 {
+  font-size: 16px;
+}
+
+.employee-mobile-shell .employee-profile-logout {
+  width: 100%;
+  min-height: 42px;
+}
