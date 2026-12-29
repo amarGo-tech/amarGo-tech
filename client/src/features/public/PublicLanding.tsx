@@ -2371,7 +2371,11 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                       </span>
                       <div>
                         <strong>{store.name}</strong>
-                        <small>{store.address}</small>
+                        <small className="market-store-address">
+                          {/^(Улаанбаатар хот|Хаяг бүртгэгдээгүй)?$/.test(store.address.trim())
+                            ? "Дэлгүүр дэлгэрэнгүй хаягаа оруулаагүй байна"
+                            : `Захиалга авах хаяг: ${store.address}`}
+                        </small>
                       </div>
                     </header>
                     <div className="landing-product-grid">

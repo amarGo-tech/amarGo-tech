@@ -25176,3 +25176,10 @@ h2 {
     text-align: left !important;
   }
 }
+
+.market-page .market-store-section > header .market-store-address {
+  display: block !important;
+  overflow: visible !important;
+  white-space: normal !important;
+  line-height: 1.35;
+}

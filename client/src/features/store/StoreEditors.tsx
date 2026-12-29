@@ -228,7 +228,11 @@ export function StoreSettingsPanel({ title, profile, onSave }: {
           <input onChange={(event) => update({ email: event.target.value })} placeholder="name@gmail.com" type="email" value={draft.email} />
           <small>Хүргэлтийн ажилтан ирэхэд 6 оронтой код энэ хаяг руу очно.</small>
         </label>
-        <label>Хаяг<input onChange={(event) => update({ address: event.target.value })} value={draft.address} /></label>
+        <label>
+          Хаяг
+          <input onChange={(event) => update({ address: event.target.value })} placeholder="Дүүрэг, хороо, гудамж, байр, давхар" value={draft.address} />
+          <small>Хэрэглэгч таны дэлгүүрийг сонгоход энэ хаяг харагдана.</small>
+        </label>
         <label>Танилцуулга<textarea onChange={(event) => update({ description: event.target.value })} rows={3} value={draft.description} /></label>
         <fieldset className="store-category-picker">
           <legend>Дэлгүүрийн ангилал (маркет дээр энэ шүүлтүүрт гарна)</legend>
