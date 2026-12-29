@@ -173,6 +173,7 @@ const employeePortalUrl = secureHttpUrl(import.meta.env.VITE_EMPLOYEE_PORTAL_URL
 const storePortalUrl = secureHttpUrl(import.meta.env.VITE_SHOP_APP_URL ?? (
   import.meta.env.PROD ? productionStorePortalUrl : "http://127.0.0.1:5175"
 ), productionStorePortalUrl);
+const canMaskText = typeof CSS !== "undefined" && CSS.supports("-webkit-text-security", "disc");
 const tokenStorageKey = "deliverhub-customer-access-token";
 const customerStorageKey = "deliverhub-customer-profile";
 const wishlistStorageKey = "deliverhub-customer-wishlist";
@@ -963,6 +964,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const [authOpen, setAuthOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [showAuthPassword, setShowAuthPassword] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const cartPanelRef = useRef<HTMLElement | null>(null);
   const cartReturnRef = useRef<{ section: LandingSection; scrollY: number }>({ section: page, scrollY: 0 });
@@ -2044,7 +2046,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     setPartnerFormStep((step) => Math.min(partnerRegisterSteps.length - 1, Math.max(0, step + direction)));
   }
 
-  function submitPartnerAuth(event: FormEvent<HTMLFormElement>) {
+  async function submitPartnerAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice("");
 
@@ -2056,18 +2058,12 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     try {
       const username = partnerForm.username.trim();
       const password = partnerForm.password.trim();
-      const users = readStoreUsers();
-      const existingUser = users.find((user) => user.username.toLowerCase() === username.toLowerCase());
-
-      if (!username || !password) throw new Error("Нэвтрэх ID/Gmail болон нууц үгээ оруулна уу.");
-
       if (partnerAuthMode === "login") {
-        if (!existingUser) throw new Error("Дэлгүүрийн бүртгэл олдсонгүй.");
-        if (existingUser.password !== password) throw new Error("Нууц үг буруу байна.");
-        localStorage.setItem(storeSessionStorageKey, existingUser.id);
         window.location.href = storePortalUrl;
         return;
       }
+
+      if (!username || !password) throw new Error("Нэвтрэх ID/Gmail болон нууц үгээ оруулна уу.");
 
       if (!partnerForm.storeName.trim() || !partnerForm.ownerName.trim() || !partnerForm.address.trim() || !partnerForm.phone.trim() || !partnerForm.storeType.trim() || !partnerForm.searchableFeature.trim()) {
         throw new Error("Дэлгүүрийн нэр, хаяг, утас, төрөл, хайлтын онцлогоо бүрэн бөглөнө үү.");
@@ -2105,33 +2101,18 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
         throw new Error("Нууц үг таарахгүй байна.");
       }
 
-      if (existingUser) throw new Error("Энэ нэвтрэх ID/Gmail бүртгэлтэй байна.");
-
-      const nextUser = {
-        id: crypto.randomUUID(),
+      // The account must exist in the database, or signing in on the store site fails.
+      await apiPost("/store/auth/register", {
         storeName: partnerForm.storeName.trim(),
         ownerName: partnerForm.ownerName.trim(),
         username,
         password,
-        logoUrl: partnerForm.logoUrl.trim(),
         address: partnerForm.address.trim(),
         phone: partnerForm.phone.trim(),
         storeType: partnerForm.storeType.trim(),
         searchableFeature: partnerForm.searchableFeature.trim(),
-        bankId: partnerVerification.bankId,
-        bankAccountNumber: partnerBankAccountDigits,
-        businessLicenseFileName: partnerVerification.businessLicenseFile.name,
-        idType: partnerVerification.idType,
-        idFrontFileName: partnerVerification.idFrontFile.name,
-        idBackFileName: partnerVerification.idBackFile.name,
-        livePhotoDataUrl: partnerVerification.livePhotoDataUrl,
-        agreementAcceptedAt: new Date().toISOString(),
-        verifiedAt: new Date().toISOString(),
-      };
-
-      localStorage.setItem(storeUsersStorageKey, JSON.stringify([...users, nextUser]));
-      localStorage.setItem(storeSessionStorageKey, nextUser.id);
-      window.location.href = storePortalUrl;
+      });
+      window.location.href = `${storePortalUrl}/?registered=1`;
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Байгууллагын бүртгэлд алдаа гарлаа.");
     }
@@ -3425,9 +3406,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
               </>
             ) : (
               <>
-                <input value={partnerForm.username} onChange={(event) => setPartnerForm({ ...partnerForm, username: event.target.value })} placeholder="Нэвтрэх ID эсвэл Gmail" />
-                <input value={partnerForm.password} onChange={(event) => setPartnerForm({ ...partnerForm, password: event.target.value })} placeholder="Нууц үг" type="password" />
-                <button className="landing-auth-submit" type="submit">Нэвтрэх</button>
+                <button className="landing-auth-submit" type="submit">Дэлгүүрийн сайтад нэвтрэх</button>
               </>
             )}
             {notice ? <p>{notice}</p> : null}
@@ -3455,7 +3434,21 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
             ) : (
               <input value={authForm.login} onChange={(event) => setAuthForm({ ...authForm, login: event.target.value })} placeholder="Gmail эсвэл утас" />
             )}
-            <input value={authForm.password} onChange={(event) => setAuthForm({ ...authForm, password: event.target.value })} placeholder="Нууц үг" type="password" />
+            {/* Masked text input, so the browser does not suggest or autofill a different password. */}
+            <input
+              autoCapitalize="none"
+              autoComplete="off"
+              autoCorrect="off"
+              className={canMaskText && !showAuthPassword ? "masked-input" : undefined}
+              onChange={(event) => setAuthForm({ ...authForm, password: event.target.value })}
+              placeholder="Нууц үг"
+              spellCheck={false}
+              type={canMaskText || showAuthPassword ? "text" : "password"}
+              value={authForm.password}
+            />
+            <button className="landing-auth-switch" onClick={() => setShowAuthPassword((visible) => !visible)} type="button">
+              {showAuthPassword ? "Нууц үг нуух" : "Нууц үг харах"}
+            </button>
             {authMode === "register" ? (
               <small className="landing-auth-hint">8+ тэмдэгт, том/жижиг үсэг, тоо, тусгай тэмдэгт орно. Жишээ: StrongPass123!</small>
             ) : null}

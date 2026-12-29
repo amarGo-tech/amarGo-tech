@@ -189,7 +189,7 @@ function StoreAuthPage({ onAuthenticated }: { onAuthenticated: (identity: StoreI
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(() => (new URLSearchParams(window.location.search).has("registered") ? text.success : null));
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {

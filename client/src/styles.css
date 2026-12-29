@@ -24899,3 +24899,7 @@ h2 {
   .nomad-scroll-page .market-page * { min-width: 0; }
   .nomad-scroll-page .landing-nav-actions button:not(.active) { border-color: transparent; background: transparent; }
 }
+
+.landing-auth-modal input.masked-input {
+  -webkit-text-security: disc;
+}
