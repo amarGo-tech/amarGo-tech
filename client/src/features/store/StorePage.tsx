@@ -3,7 +3,8 @@ import { InteractiveRouteMap, type RouteMapLine, type RouteMapMarker } from "../
 import { NotificationBell, type NotificationItem } from "../../components/NotificationBell";
 import { StateBlock } from "../../components/StateBlock";
 import { postJson } from "../../shared/api";
-import { nominCatalogProducts, nominStoreProfile } from "../../shared/nominCatalog";
+import { nominStoreProfile } from "../../shared/nominCatalog";
+import { ConfirmDeleteModal, emptyProfile, ProductFormModal, readStored, StoreSettingsPanel, writeStored, type ProductItem, type StoreProfile } from "./StoreEditors";
 import { formatOrderDateTime } from "../../shared/orderStatus";
 import type { StoreOrder } from "../../shared/types";
 import { useRealtimeResource } from "../../shared/useRealtimeResource";
@@ -31,16 +32,6 @@ type QpayBankId = "khanbank" | "xacbank" | "golomt" | "tdbbank" | "statebank" | 
 type GeoPoint = {
   lat: number;
   lng: number;
-};
-
-type ProductItem = {
-  name: string;
-  sku: string;
-  category: string;
-  price: string;
-  stockCount: number;
-  description: string;
-  imageUrl: string;
 };
 
 type StoreOrderView = StoreOrder & {
@@ -103,9 +94,7 @@ type StoreSubscriptionCheckResponse = {
 
 const localStoreOrdersKey = "deliverhub-store-orders";
 const localStoreProductsKey = "deliverhub-store-products";
-const localStoreProductsVersionKey = "deliverhub-store-products-version";
-const localStoreProductsVersion = "nomin-market-card-sync-v7";
-const nominLogoUrl = nominStoreProfile.logoUrl;
+const localStoreProfileKey = "deliverhub-store-profile";
 const fixedNominStorePosition: GeoPoint = { lat: 47.91785, lng: 106.93528 };
 const fallbackStorePosition: GeoPoint = fixedNominStorePosition;
 const mapTileSize = 256;
@@ -206,9 +195,13 @@ function isForStore(order: StoreOrder, store?: StoreIdentity) {
   return order.storeId === store.id || displayStoreName(order.storeName) === displayStoreName(store.storeName) || (!order.storeId && !order.storeName);
 }
 
+function storeKey(base: string, store?: StoreIdentity) {
+  return `${base}:${store?.id ?? "unknown"}`;
+}
+
 function readLocalOrders(store?: StoreIdentity): StoreOrder[] {
   try {
-    const raw = localStorage.getItem(localStoreOrdersKey);
+    const raw = localStorage.getItem(storeKey(localStoreOrdersKey, store));
     const orders = raw ? (JSON.parse(raw) as StoreOrder[]) : [];
     return orders.filter((order) => isForStore(order, store));
   } catch {
@@ -321,98 +314,6 @@ const tabs: Array<{ key: StoreTab; label: string }> = [
   { key: "settings", label: text.settings },
   { key: "payment", label: text.payment },
 ];
-
-const productTemplates = [
-  ["Цагаан будаа 5кг", "Хүнс", "₮28,000", "rice bag grocery product"],
-  ["Гурил 2кг", "Хүнс", "₮7,200", "flour bag product"],
-  ["Сүү 1л", "Сүү", "₮4,500", "milk bottle product"],
-  ["Өндөг 10ш", "Хүнс", "₮8,900", "egg carton product"],
-  ["Алим 1кг", "Жимс", "₮9,800", "apples grocery product"],
-  ["Төмс 2кг", "Ногоо", "₮6,500", "potatoes grocery product"],
-  ["Лууван 1кг", "Ногоо", "₮4,900", "carrots grocery product"],
-  ["Үхрийн мах 1кг", "Мах", "₮24,500", "beef meat product"],
-  ["Тахианы цээж мах", "Мах", "₮18,500", "chicken breast product"],
-  ["Бяслаг 200г", "Сүү", "₮12,400", "cheese package product"],
-  ["Талх", "Талх", "₮3,200", "bread loaf product"],
-  ["Цөцгийн тос", "Сүү", "₮8,700", "butter package product"],
-  ["Йогурт", "Сүү", "₮3,900", "yogurt cup product"],
-  ["Гоймон", "Хүнс", "₮2,800", "pasta package product"],
-  ["Спагетти", "Хүнс", "₮5,600", "spaghetti package product"],
-  ["Кетчуп", "Соус", "₮6,200", "ketchup bottle product"],
-  ["Майонез", "Соус", "₮7,400", "mayonnaise jar product"],
-  ["Наранцэцгийн тос", "Хүнс", "₮12,900", "cooking oil bottle product"],
-  ["Элсэн чихэр 1кг", "Хүнс", "₮4,700", "sugar bag product"],
-  ["Давс", "Хүнс", "₮1,900", "salt package product"],
-  ["Ногоон цай", "Ундаа", "₮6,900", "green tea box product"],
-  ["Кофе", "Ундаа", "₮18,900", "coffee bag product"],
-  ["Ус 1.5л", "Ундаа", "₮2,200", "water bottle product"],
-  ["Minute Maid 1.25л", "Ундаа", "₮5,500", "Minute Maid 1.25L juice bottle product"],
-  ["Кола", "Ундаа", "₮3,500", "cola can product"],
-  ["Lays chips", "Амттан", "₮8,800", "Lay's Masala chips bag product"],
-  ["Maxfun", "Амттан", "₮9,900", "Alpen Gold Max Fun chocolate 160g product"],
-  ["Snickers", "Амттан", "₮4,400", "Snickers chocolate bar product"],
-  ["Зайрмаг", "Амттан", "₮4,300", "ice cream cup product"],
-  ["Салат", "Бэлэн хоол", "₮8,900", "fresh salad bowl product"],
-  ["Сэндвич", "Бэлэн хоол", "₮7,900", "sandwich product"],
-  ["Кимбап", "Бэлэн хоол", "₮10,500", "kimbap product"],
-  ["Рамен", "Бэлэн хоол", "₮5,900", "instant ramen cup product"],
-  ["Хөлдөөсөн бууз", "Хөлдөөсөн", "₮16,800", "frozen dumplings product"],
-  ["Хөлдөөсөн банш", "Хөлдөөсөн", "₮14,900", "frozen dumplings package product"],
-  ["Загас", "Хөлдөөсөн", "₮19,600", "frozen fish product"],
-  ["Самар", "Амттан", "₮11,500", "nuts package product"],
-  ["Үзэм", "Амттан", "₮7,700", "raisins package product"],
-  ["Зөгийн бал", "Хүнс", "₮22,000", "honey jar product"],
-  ["Овьёос", "Хүнс", "₮8,400", "oats package product"],
-  ["Corn flakes", "Хүнс", "₮13,500", "corn flakes box product"],
-  ["Нойтон салфетка", "Ахуй", "₮5,100", "wet wipes package product"],
-  ["Ариун цэврийн цаас", "Ахуй", "₮14,200", "toilet paper package product"],
-  ["Угаалгын нунтаг", "Ахуй", "₮18,900", "laundry detergent product"],
-  ["Аяга таваг угаагч", "Ахуй", "₮8,800", "dishwashing liquid product"],
-  ["Шампунь", "Ахуй", "₮12,700", "shampoo bottle product"],
-  ["Саван", "Ахуй", "₮3,100", "soap bar product"],
-  ["Гар ариутгагч", "Эрүүл мэнд", "₮5,900", "hand sanitizer bottle product"],
-  ["Маск 50ш", "Эрүүл мэнд", "₮9,900", "medical mask box product"],
-  ["Витамин C", "Эрүүл мэнд", "₮16,500", "vitamin c bottle product"],
-] as const;
-
-function productImageUrl(keyword: string) {
-  return `https://source.unsplash.com/900x650/?${encodeURIComponent(keyword)}`;
-}
-
-const initialProducts: ProductItem[] = productTemplates.map(([name, category, price, keyword], index) => ({
-  name,
-  sku: `NM-${String(index + 1).padStart(4, "0")}`,
-  category,
-  price,
-  stockCount: index % 17 === 0 ? 0 : 8 + ((index * 7) % 68),
-  description: `Номин Супермаркет - ${category.toLowerCase()} ангиллын бараа.`,
-  imageUrl: productImageUrl(keyword),
-}));
-
-const syncedNominProducts: ProductItem[] = nominCatalogProducts.map((product) => ({
-  name: product.name,
-  sku: product.sku,
-  category: product.category,
-  price: `₮${product.priceMnt.toLocaleString("mn-MN")}`,
-  stockCount: product.stockCount,
-  description: product.description,
-  imageUrl: product.imageUrl,
-}));
-
-function readSavedProducts(): ProductItem[] {
-  try {
-    if (localStorage.getItem(localStoreProductsVersionKey) !== localStoreProductsVersion) {
-      localStorage.setItem(localStoreProductsKey, JSON.stringify(syncedNominProducts));
-      localStorage.setItem(localStoreProductsVersionKey, localStoreProductsVersion);
-      return syncedNominProducts;
-    }
-
-    const raw = localStorage.getItem(localStoreProductsKey);
-    return raw ? (JSON.parse(raw) as ProductItem[]) : syncedNominProducts;
-  } catch {
-    return syncedNominProducts;
-  }
-}
 
 function productStatus(product: ProductItem): { status: string; stock: string; tone: ProductTone } {
   if (product.stockCount <= 0) return { status: text.out, stock: "0 \u0448", tone: "danger" };
@@ -552,9 +453,15 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
   const [notice, setNotice] = useState<string | null>(null);
   const [productSearch, setProductSearch] = useState("");
   const [productPage, setProductPage] = useState(1);
-  const [products, setProducts] = useState<ProductItem[]>(readSavedProducts);
-  const [stockEditor, setStockEditor] = useState<ProductItem | null>(null);
-  const [stockDraft, setStockDraft] = useState("0");
+  // Each store starts with no products; they are saved per store in this browser.
+  const productsKey = storeKey(localStoreProductsKey, store);
+  const profileKey = storeKey(localStoreProfileKey, store);
+  const [products, setProducts] = useState<ProductItem[]>(() => readStored<ProductItem[]>(productsKey, []));
+  // undefined: form closed, null: adding a new product.
+  const [editingProduct, setEditingProduct] = useState<ProductItem | null | undefined>(undefined);
+  const [deletingProduct, setDeletingProduct] = useState<ProductItem | null>(null);
+  const [profile, setProfile] = useState<StoreProfile>(() => readStored(profileKey, emptyProfile));
+  const storeName = profile.name || displayStoreName(store?.storeName);
   const [localOrders, setLocalOrders] = useState<StoreOrder[]>(() => readLocalOrders(store));
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [manualOrderOpen, setManualOrderOpen] = useState(false);
@@ -585,9 +492,8 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
   }, [themeMode]);
 
   useEffect(() => {
-    localStorage.setItem(localStoreProductsKey, JSON.stringify(products));
-    localStorage.setItem(localStoreProductsVersionKey, localStoreProductsVersion);
-  }, [products]);
+    if (!writeStored(productsKey, products)) setNotice("Барааг хадгалж чадсангүй. Browser-ийн санах ой дүүрсэн байна.");
+  }, [products, productsKey]);
 
   useEffect(() => {
     // The countdown runs locally, independently of dashboard refreshes.
@@ -637,7 +543,7 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
 
   useEffect(() => {
     function refreshLocalOrders(event?: Event) {
-      if (event instanceof StorageEvent && event.key && event.key !== localStoreOrdersKey) return;
+      if (event instanceof StorageEvent && event.key && event.key !== storeKey(localStoreOrdersKey, store)) return;
       setLocalOrders(readLocalOrders(store));
     }
 
@@ -650,19 +556,26 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
     };
   }, [store?.id, store?.storeName]);
 
-  function openStockEditor(product: ProductItem) {
-    setStockEditor(product);
-    setStockDraft(String(product.stockCount));
+  function saveProduct(saved: ProductItem) {
+    setProducts((current) => (current.some((product) => product.sku === saved.sku)
+      ? current.map((product) => (product.sku === saved.sku ? saved : product))
+      : [saved, ...current]));
+    setEditingProduct(undefined);
   }
 
-  function saveStockEditor() {
-    if (!stockEditor) return;
-    const nextStock = Math.max(0, Math.round(Number(stockDraft || 0)));
-    setProducts((current) => current.map((product) => (
-      product.sku === stockEditor.sku ? { ...product, stockCount: nextStock } : product
-    )));
-    setNotice(`${stockEditor.name} үлдэгдэл ${nextStock} ш болж хадгалагдлаа.`);
-    setStockEditor(null);
+  function deleteProduct(sku: string) {
+    setProducts((current) => current.filter((product) => product.sku !== sku));
+    setDeletingProduct(null);
+  }
+
+  function saveProfile(next: StoreProfile) {
+    if (!writeStored(profileKey, next)) return false;
+    setProfile(next);
+    return true;
+  }
+
+  function storeLogo() {
+    return profile.logoUrl ? <img alt="" src={profile.logoUrl} /> : <b>{storeName.slice(0, 1).toUpperCase()}</b>;
   }
 
   function parseProductPrice(price: string) {
@@ -722,7 +635,7 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
 
     setLocalOrders((current) => {
       const nextOrders = [nextOrder, ...current];
-      localStorage.setItem(localStoreOrdersKey, JSON.stringify(nextOrders));
+      localStorage.setItem(storeKey(localStoreOrdersKey, store), JSON.stringify(nextOrders));
       return nextOrders;
     });
     setSelectedOrderId(id);
@@ -881,7 +794,7 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
           : usedLocalFallback
             ? [{ ...(orderSnapshot ?? { id: target, amountMnt: "0", district: "Захиалгын мэдээлэл шинэчлэгдэж байна" }), status: mappedStatus }, ...current]
             : current;
-        localStorage.setItem(localStoreOrdersKey, JSON.stringify(nextOrders));
+        localStorage.setItem(storeKey(localStoreOrdersKey, store), JSON.stringify(nextOrders));
         return nextOrders;
       });
       setNotice(`${label}: ${target} - ${text.actionDone}`);
@@ -900,7 +813,7 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
     if (nextStatus) {
       setLocalOrders((current) => {
         const nextOrders = current.map((order) => (order.id === target ? { ...order, status: nextStatus } : order));
-        localStorage.setItem(localStoreOrdersKey, JSON.stringify(nextOrders));
+        localStorage.setItem(storeKey(localStoreOrdersKey, store), JSON.stringify(nextOrders));
         return nextOrders;
       });
     }
@@ -913,7 +826,7 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
     const order = notificationToOrder(item, store);
     setLocalOrders((current) => {
       const nextOrders = [order, ...current.filter((currentOrder) => currentOrder.id !== order.id)];
-      localStorage.setItem(localStoreOrdersKey, JSON.stringify(nextOrders));
+      localStorage.setItem(storeKey(localStoreOrdersKey, store), JSON.stringify(nextOrders));
       return nextOrders;
     });
     setSelectedOrderId(order.id);
@@ -1090,7 +1003,7 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
           <button onClick={() => setManualOrderOpen(false)} type="button" aria-label="Буцах">‹</button>
           <h2>Гар захиалга оруулах</h2>
           <span aria-hidden="true">
-            <img alt="" src={nominLogoUrl} />
+            {storeLogo()}
           </span>
         </header>
         <form onSubmit={createManualOrder}>
@@ -1395,7 +1308,7 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
           </div>
           <div>
             <button onClick={() => runAction(text.filter, text.productManagement)} type="button">{text.filter}</button>
-            <button onClick={() => runAction(text.addProduct, text.productManagement)} type="button">{text.addProduct}</button>
+            <button onClick={() => setEditingProduct(null)} type="button">{text.addProduct}</button>
           </div>
         </div>
 
@@ -1406,16 +1319,18 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
           <article><span>{text.categories}</span><strong>{categoryCount}</strong><em>{filteredProducts.length} харагдаж байна</em></article>
         </section>
 
+        {products.length === 0 ? <p className="store-products-empty">Одоогоор бараа алга. «{text.addProduct}» товчоор эхний бараагаа нэмнэ үү.</p> : null}
+
         <section className="store-product-catalog">
           {pagedProducts.map((product) => {
             const presentation = productStatus(product);
             return (
-            <article className={`store-product-card tone-${presentation.tone}`} key={product.name}>
+            <article className={`store-product-card tone-${presentation.tone}`} key={product.sku}>
               <div className="store-product-visual">
-                <img alt={product.name} src={product.imageUrl} />
+                {product.imageUrl ? <img alt={product.name} src={product.imageUrl} /> : null}
                 <div>
-                  <button onClick={() => openStockEditor(product)} type="button" aria-label={`${product.name} үлдэгдэл засах`}>{"\u270E"}</button>
-                  <button onClick={() => runAction(text.delete, product.name)} type="button" aria-label={text.delete}>{"\u232B"}</button>
+                  <button onClick={() => setEditingProduct(product)} type="button" aria-label={`${product.name} засах`}>{"\u270E"}</button>
+                  <button onClick={() => setDeletingProduct(product)} type="button" aria-label={text.delete}>{"\u232B"}</button>
                 </div>
                 <b>{presentation.status}</b>
               </div>
@@ -1463,12 +1378,16 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
               return (
               <article className={`store-mobile-product-item tone-${presentation.tone}`} key={product.sku}>
                 <span className="store-mobile-product-thumb" aria-hidden="true">
-                  <img alt="" src={product.imageUrl} />
+                  {product.imageUrl ? <img alt="" src={product.imageUrl} /> : null}
                 </span>
                 <div>
                   <strong>{product.name}</strong>
                   <em>SKU: {product.sku}</em>
                   <b>{presentation.status} ({product.stockCount})</b>
+                  <span className="store-mobile-product-actions">
+                    <button onClick={() => setEditingProduct(product)} type="button">Засах</button>
+                    <button onClick={() => setDeletingProduct(product)} type="button">{text.delete}</button>
+                  </span>
                 </div>
               </article>
               );
@@ -1607,7 +1526,7 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
         <article className="store-dash-welcome">
           <div>
             <span>{text.welcome}</span>
-            <h2>{displayStoreName(store?.storeName)}</h2>
+            <h2>{storeName}</h2>
             <p>{text.welcomeCopy}</p>
             <button onClick={() => setActiveTab("orders")} type="button">{text.orderBoard}</button>
           </div>
@@ -1663,10 +1582,10 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
       <aside className="store-dash-sidebar">
         <div className="store-dash-brand">
           <span className="store-dash-logo">
-            <img alt="" src={nominLogoUrl} />
+            {storeLogo()}
           </span>
           <div>
-            <strong>{displayStoreName(store?.storeName)}</strong>
+            <strong>{storeName}</strong>
             <span>{text.open}</span>
           </div>
         </div>
@@ -1731,43 +1650,20 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
                 {activeTab === "orders" && renderOrders([...localOrders, ...dashboard.data.orders.filter((order) => !localOrders.some((localOrder) => localOrder.id === order.id))])}
                 {activeTab === "products" && renderProducts()}
                 {activeTab === "reports" && renderSimple(text.reportTitle)}
-                {activeTab === "settings" && renderSimple(text.settingsTitle)}
+                {activeTab === "settings" && (
+                  <StoreSettingsPanel onSave={saveProfile} profile={{ ...profile, name: storeName }} title={text.settingsTitle} />
+                )}
                 {activeTab === "payment" && renderSubscriptionPayment(dashboard.data)}
               </>
             )}
           </StateBlock>
         </div>
       </section>
-      {stockEditor ? (
-        <section className="store-stock-modal" aria-label="Үлдэгдэл засах" role="dialog">
-          <div>
-            <header>
-              <span>Үлдэгдэл засах</span>
-              <button onClick={() => setStockEditor(null)} type="button" aria-label="Хаах">×</button>
-            </header>
-            <article>
-              <img alt="" src={stockEditor.imageUrl} />
-              <div>
-                <strong>{stockEditor.name}</strong>
-                <small>{stockEditor.sku} · {stockEditor.category}</small>
-                <b>{stockEditor.price}</b>
-              </div>
-            </article>
-            <div className="store-stock-editor">
-              <button onClick={() => setStockDraft((value) => String(Math.max(0, Number(value || 0) - 1)))} type="button">−</button>
-              <input
-                inputMode="numeric"
-                onChange={(event) => setStockDraft(event.target.value.replace(/[^\d]/g, ""))}
-                value={stockDraft}
-              />
-              <button onClick={() => setStockDraft((value) => String(Number(value || 0) + 1))} type="button">+</button>
-            </div>
-            <footer>
-              <button onClick={() => setStockEditor(null)} type="button">Болих</button>
-              <button onClick={saveStockEditor} type="button">Хадгалах</button>
-            </footer>
-          </div>
-        </section>
+      {editingProduct !== undefined ? (
+        <ProductFormModal onClose={() => setEditingProduct(undefined)} onSave={saveProduct} product={editingProduct} />
+      ) : null}
+      {deletingProduct ? (
+        <ConfirmDeleteModal name={deletingProduct.name} onCancel={() => setDeletingProduct(null)} onConfirm={() => deleteProduct(deletingProduct.sku)} />
       ) : null}
       <button className="store-mobile-fab" onClick={openManualOrderForm} type="button" aria-label={text.newDelivery}>
         +
