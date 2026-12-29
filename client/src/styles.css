@@ -24923,3 +24923,34 @@ h2 {
   font-size: 44px;
   letter-spacing: 0.2em;
 }
+
+/* No imitation phone notch or home bar: real phones draw their own. */
+.employee-mobile-shell::before,
+.employee-mobile-shell::after {
+  content: none !important;
+}
+
+/* One header row with equal side columns keeps the work button centred. */
+.employee-mobile-shell .employee-app-header {
+  grid-template-columns: 48px minmax(0, 1fr) 48px !important;
+  min-height: 70px !important;
+  padding-top: max(12px, env(safe-area-inset-top)) !important;
+}
+
+.employee-mobile-shell .employee-header-work-toggle {
+  display: flex;
+  justify-content: center;
+}
+
+.employee-mobile-shell .employee-header-actions {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+}
+
+.courier-closed-count {
+  margin: 8px 0 0;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 800;
+}

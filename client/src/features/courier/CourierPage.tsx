@@ -24,6 +24,7 @@ type CourierDashboard = {
   vehicleLabel: string;
   jobs: QueueItem[];
   completedDeliveriesCount?: number;
+  closedDeliveriesCount?: number;
   verificationText: string;
   verificationStatus: string;
 };
@@ -293,6 +294,8 @@ function profileFromDashboard(data?: CourierDashboard | null): EmployeeProfile {
   };
 }
 
+const closedJobStates = ["CANCELLED", "REJECTED", "FAILED"];
+
 export function CourierPage({ onLogout }: { onLogout?: () => void }) {
   const dashboard = useRealtimeResource<CourierDashboard>("/dashboard", ["courier.dashboard.refresh", "courier.job.updated"]);
   const refreshDashboard = dashboard.refetch;
@@ -326,10 +329,14 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
   const [zoom, setZoom] = useState(13);
   const [offerClock, setOfferClock] = useState(Date.now());
   const isOnline = localOnline ?? dashboard.data?.online ?? false;
-  const visibleJobs = (jobs ?? dashboard.data?.jobs ?? []).filter((job) => {
+  const allJobs = jobs ?? dashboard.data?.jobs ?? [];
+  const visibleJobs = allJobs.filter((job) => {
+    if (closedJobStates.includes(job.state)) return false;
     const remaining = offerRemainingSeconds(job, offerClock);
     return remaining == null || remaining > 0;
   });
+  const closedCount = dashboard.data?.closedDeliveriesCount
+    ?? allJobs.filter((job) => closedJobStates.includes(job.state)).length;
   const filteredJobs = visibleJobs.filter((job) => {
     const normalizedSearch = orderSearch.trim().toLowerCase();
     const matchesSearch = !normalizedSearch || `${job.id} ${job.name} ${job.distance}`.toLowerCase().includes(normalizedSearch);
@@ -754,6 +761,7 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                       </button>
                     ))}
                   </div>
+                  {closedCount ? <p className="courier-closed-count">Цуцлагдсан хүргэлт: <b>{closedCount}</b></p> : null}
                 </section>
               )}
 

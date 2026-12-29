@@ -775,11 +775,15 @@ export async function findCourierDashboardByUserId(userId) {
   const completedDeliveriesCount = await prisma.deliveryAssignment.count({
     where: { employeeId: employee.id, status: "DELIVERED" },
   });
+  const closedDeliveriesCount = await prisma.deliveryAssignment.count({
+    where: { employeeId: employee.id, status: { in: ["CANCELLED", "REJECTED", "FAILED"] } },
+  });
 
   return {
     ...employee,
     assignments: employee.assignments,
     completedDeliveriesCount,
+    closedDeliveriesCount,
   };
 }
 
