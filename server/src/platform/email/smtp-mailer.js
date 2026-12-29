@@ -14,7 +14,7 @@ function readResponse(socket) {
     let buffer = "";
     const onData = (chunk) => {
       buffer += chunk.toString("utf8");
-      const lines = buffer.split(/\r?\n/).filter(Boolean);
+      const lines = buffer.split(/\r?\n/).slice(0, -1).filter(Boolean);
       const last = lines.at(-1);
       if (last && /^\d{3} /.test(last)) {
         cleanup();
@@ -29,20 +29,27 @@ function readResponse(socket) {
       cleanup();
       reject(new Error("SMTP request timed out"));
     };
+    const onClose = () => {
+      cleanup();
+      reject(new Error("SMTP connection closed before a response"));
+    };
     const cleanup = () => {
       socket.off("data", onData);
       socket.off("error", onError);
       socket.off("timeout", onTimeout);
+      socket.off("close", onClose);
     };
     socket.on("data", onData);
     socket.on("error", onError);
     socket.on("timeout", onTimeout);
+    socket.on("close", onClose);
   });
 }
 
 async function command(socket, line, expected = /^[23]/) {
+  const pendingResponse = readResponse(socket);
   socket.write(`${line}\r\n`);
-  const response = await readResponse(socket);
+  const response = await pendingResponse;
   if (!expected.test(response)) {
     throw new Error(`SMTP command failed: ${response.trim()}`);
   }
@@ -54,8 +61,13 @@ function connectSocket({ host, port, secure }) {
     const rejectUnauthorized = process.env.SMTP_REJECT_UNAUTHORIZED !== "false";
     const socket = secure ? tls.connect({ host, port, servername: host, rejectUnauthorized }) : net.connect({ host, port });
     socket.setTimeout(Number(process.env.SMTP_TIMEOUT_MS ?? 10_000));
-    socket.once("connect", () => resolve(socket));
-    socket.once("secureConnect", () => resolve(socket));
+    // Start reading the greeting immediately so it cannot arrive before a listener.
+    const greeting = readResponse(socket);
+    greeting.catch(() => undefined);
+    socket.once(secure ? "secureConnect" : "connect", () => resolve({ socket, greeting }));
+    socket.once("timeout", () => {
+      socket.destroy(new Error("SMTP connection timed out"));
+    });
     socket.once("error", reject);
   });
 }
@@ -79,7 +91,7 @@ function buildMessage({ from, to, subject, text }) {
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: 8bit",
     "",
-    String(text ?? "").replace(/\r?\n/g, "\r\n"),
+    String(text ?? "").replace(/\r?\n/g, "\r\n").replace(/^\./gm, ".."),
   ].join("\r\n");
 }
 
@@ -107,6 +119,7 @@ async function sendViaResend({ to, subject, text }) {
         subject: sanitizeHeader(subject),
         text: String(text ?? ""),
       }),
+      signal: AbortSignal.timeout(Number(process.env.SMTP_TIMEOUT_MS ?? 10_000)),
     });
 
     if (!response.ok) {
@@ -137,8 +150,10 @@ async function sendViaSmtp({ to, subject, text }) {
   let socket;
 
   try {
-    socket = await connectSocket({ host, port, secure });
-    await readResponse(socket);
+    const connection = await connectSocket({ host, port, secure });
+    socket = connection.socket;
+    const greeting = await connection.greeting;
+    if (!/^220 /.test(greeting)) throw new Error("SMTP server rejected connection");
     await command(socket, `EHLO ${process.env.SMTP_HELO_HOST ?? "deliverhub.local"}`);
 
     if (!secure) {
@@ -162,15 +177,14 @@ async function sendViaSmtp({ to, subject, text }) {
     await command(socket, `MAIL FROM:<${envelopeAddress(from)}>`);
     await command(socket, `RCPT TO:<${envelopeAddress(to)}>`);
     await command(socket, "DATA", /^354/);
-    socket.write(`${buildMessage({ from, to, subject, text })}\r\n.\r\n`);
-    await readResponse(socket);
+    await command(socket, buildMessage({ from, to, subject, text }) + "\r\n.", /^250 /);
     await command(socket, "QUIT", /^221/).catch(() => undefined);
     return true;
   } catch (error) {
     logger.error("smtp_send_failed", { message: error.message, to: envelopeAddress(to) });
     return false;
   } finally {
-    socket?.end();
+    socket?.destroy();
   }
 }
 
