@@ -1245,7 +1245,6 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                 </button>
               ))}
               <button
-                className={activeTab === "wallet" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("wallet");
                   setSidebarOpen(false);
@@ -1255,7 +1254,6 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                 {text.bonus}
               </button>
               <button
-                className={activeTab === "profile" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("profile");
                   setSidebarOpen(false);
