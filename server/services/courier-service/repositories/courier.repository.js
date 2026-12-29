@@ -1,3 +1,4 @@
+import { missingContact } from "@deliverhub/server-platform/auth/account-roles";
 import { prisma } from "@deliverhub/server-platform/database/prisma";
 import { sendMail } from "@deliverhub/server-platform/email/smtp-mailer";
 import { createSixDigitOtp, hashOtp, otpMatches } from "@deliverhub/server-platform/security/otp";
@@ -389,63 +390,76 @@ export async function createCourierApplication({
   applicationProfile,
   identityVerification,
   faceVerification,
+  account,
 }) {
   const tenant = await ensureDefaultTenant();
   const employeeRole = await ensureDeliveryEmployeeRole();
   const isEmail = String(loginId).includes("@");
 
   return prisma.$transaction(async (transaction) => {
-    const user = await transaction.user.create({
-      data: {
-        fullName,
-        email: email ?? (isEmail ? loginId : null),
-        phone: phone ?? (isEmail ? null : loginId),
-        passwordHash,
-        tenantMemberships: {
-          create: {
-            tenantId: tenant.id,
-            role: "DELIVERY_EMPLOYEE",
-          },
+    const contact = { email: email ?? (isEmail ? loginId : null), phone: phone ?? (isEmail ? null : loginId) };
+    const roleData = {
+      tenantMemberships: {
+        create: {
+          tenantId: tenant.id,
+          role: "DELIVERY_EMPLOYEE",
         },
-        userRoles: {
-          create: {
-            roleId: employeeRole.id,
-          },
+      },
+      userRoles: {
+        create: {
+          roleId: employeeRole.id,
         },
-        deliveryEmployee: {
-          create: {
-            tenantId: tenant.id,
-            vehicleType,
-            vehiclePlate,
-            verificationStatus: "ACTIVE",
-            wallet: { create: { balanceMnt: 0n } },
-          },
+      },
+      deliveryEmployee: {
+        create: {
+          tenantId: tenant.id,
+          vehicleType,
+          vehiclePlate,
+          verificationStatus: "ACTIVE",
+          wallet: { create: { balanceMnt: 0n } },
         },
-        identityProfile: {
-          create: {
-            legalName: identityVerification?.legalName ?? fullName,
-            status: "ACTIVE",
-            sessions: {
-              create: [
-                {
-                  provider: "deliverhub-employee-register-step-1",
-                  status: "IDENTITY_VERIFIED",
-                  result: applicationProfile,
-                  verifiedAt: new Date(),
-                },
-                {
-                  provider: "deliverhub-demo-document-match",
-                  status: "IDENTITY_VERIFIED",
-                  result: identityVerification,
-                  verifiedAt: new Date(),
-                },
-              ],
-            },
+      },
+      identityProfile: {
+        create: {
+          legalName: identityVerification?.legalName ?? fullName,
+          status: "ACTIVE",
+          sessions: {
+            create: [
+              {
+                provider: "deliverhub-employee-register-step-1",
+                status: "IDENTITY_VERIFIED",
+                result: applicationProfile,
+                verifiedAt: new Date(),
+              },
+              {
+                provider: "deliverhub-demo-document-match",
+                status: "IDENTITY_VERIFIED",
+                result: identityVerification,
+                verifiedAt: new Date(),
+              },
+            ],
           },
         },
       },
-      include: { deliveryEmployee: true },
-    });
+    };
+    // An existing account keeps its name and password and only gains the courier role.
+    const user = account
+      ? await transaction.user.update({
+        where: { id: account.id },
+        data: {
+          ...missingContact(account, contact),
+          ...roleData,
+          // A former courier already has an identity profile: add to it.
+          ...(account.identityProfile
+            ? { identityProfile: { update: { status: "ACTIVE", sessions: roleData.identityProfile.create.sessions } } }
+            : {}),
+        },
+        include: { deliveryEmployee: true },
+      })
+      : await transaction.user.create({
+        data: { fullName, ...contact, passwordHash, ...roleData },
+        include: { deliveryEmployee: true },
+      });
 
     await transaction.faceVerificationSession.create({
       data: {

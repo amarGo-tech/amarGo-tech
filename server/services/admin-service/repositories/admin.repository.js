@@ -400,7 +400,25 @@ export async function updatePlatformEmployee(userId, payload = {}) {
   return { id: userId };
 }
 
+// The same account may also be a customer or a store admin. In that case only
+// the courier role is removed.
+async function removeCourierRoleOnly(userId) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: { customer: true, tenantMemberships: true },
+  });
+  if (!user?.customer && !user?.tenantMemberships.some((membership) => membership.role === "STORE_ADMIN")) return false;
+
+  await prisma.$transaction([
+    prisma.deliveryEmployee.deleteMany({ where: { userId } }),
+    prisma.userRole.deleteMany({ where: { userId, role: { code: "DELIVERY_EMPLOYEE" } } }),
+    prisma.tenantMember.deleteMany({ where: { userId, role: "DELIVERY_EMPLOYEE" } }),
+  ]);
+  return true;
+}
+
 export async function deactivatePlatformEmployee(userId) {
+  if (await removeCourierRoleOnly(userId)) return { id: userId };
   return prisma.user.update({
     where: { id: userId },
     data: { status: "DELETED" },
@@ -409,6 +427,6 @@ export async function deactivatePlatformEmployee(userId) {
 }
 
 export async function deletePlatformEmployee(userId) {
-  await prisma.user.delete({ where: { id: userId } });
+  if (!(await removeCourierRoleOnly(userId))) await prisma.user.delete({ where: { id: userId } });
   return { id: userId };
 }

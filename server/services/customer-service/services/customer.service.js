@@ -1,3 +1,4 @@
+import { findAccountForNewRole, missingContact } from "@deliverhub/server-platform/auth/account-roles";
 import { deliveryPrice } from "../utils/delivery-pricing.js";
 import { ActorRole, OrderStatus, PaymentStatus } from "@prisma/client";
 import { appCache } from "@deliverhub/server-platform/cache/memory-cache";
@@ -350,36 +351,37 @@ export async function registerCustomer({ fullName, email, phone, password }) {
   const tenant = await ensureDemoTenant();
   const role = await ensureCustomerRole();
 
-  const existingUser = normalizedEmail
-    ? await prisma.user.findFirst({ where: { OR: [{ email: normalizedEmail }, { phone: normalizedPhone }] } })
-    : await prisma.user.findUnique({ where: { phone: normalizedPhone } });
-
-  if (existingUser) {
+  const account = await findAccountForNewRole(prisma, { email: normalizedEmail, phone: normalizedPhone, password });
+  if (account && (account.customer || account.userRoles.some((userRole) => userRole.role.code === ActorRole.CUSTOMER))) {
     throw createHttpError(409, "Энэ хэрэглэгч аль хэдийн бүртгэлтэй байна. Нэвтэрнэ үү.", "CONFLICT");
   }
 
-  const user = await prisma.user.create({
-    data: {
-      email: normalizedEmail,
-      phone: normalizedPhone,
+  const customerData = {
+    create: {
+      tenantId: tenant.id,
       fullName: fullName.trim(),
-      passwordHash: hashPassword(password),
-      userRoles: {
-        create: {
-          roleId: role.id,
-        },
-      },
-      customer: {
-        create: {
-          tenantId: tenant.id,
-          fullName: fullName.trim(),
-          phone: normalizedPhone,
-          email: normalizedEmail,
-        },
-      },
+      phone: normalizedPhone,
+      email: normalizedEmail,
     },
-    include: { customer: true },
-  });
+  };
+  const userRoles = { create: { roleId: role.id } };
+  const user = account
+    ? await prisma.user.update({
+      where: { id: account.id },
+      data: { ...missingContact(account, { email: normalizedEmail, phone: normalizedPhone }), userRoles, customer: customerData },
+      include: { customer: true },
+    })
+    : await prisma.user.create({
+      data: {
+        email: normalizedEmail,
+        phone: normalizedPhone,
+        fullName: fullName.trim(),
+        passwordHash: hashPassword(password),
+        userRoles,
+        customer: customerData,
+      },
+      include: { customer: true },
+    });
 
   return {
     token: customerToken(user, user.customer, tenant.id),

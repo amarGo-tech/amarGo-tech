@@ -1,3 +1,5 @@
+import { prisma } from "@deliverhub/server-platform/database/prisma";
+import { findAccountForNewRole, missingContact } from "@deliverhub/server-platform/auth/account-roles";
 import { signJwt } from "@deliverhub/server-platform/http/jwt";
 import { appCache } from "@deliverhub/server-platform/cache/memory-cache";
 import { bfsRouteKm } from "@deliverhub/server-platform/routing/grid-bfs";
@@ -531,6 +533,13 @@ export async function registerCourier(payload = {}) {
     throw createHttpError(409, "Энэ утас эсвэл Gmail хаяг бүртгэлтэй байна. Нэвтрэх хэсгээр орно уу.");
   }
 
+  // The phone or Gmail may already belong to a customer or store account.
+  const account = await findAccountForNewRole(prisma, {
+    email,
+    phone: phone ?? (loginId.includes("@") ? null : loginId),
+    password,
+  });
+
   const applicationData = {
     fullName,
     loginId,
@@ -568,7 +577,7 @@ export async function registerCourier(payload = {}) {
           employeeId: existing.id,
           userId: existing.userId,
         })
-      : await createCourierApplication(applicationData);
+      : await createCourierApplication({ ...applicationData, account });
   } catch (error) {
     if (isPrismaUniqueError(error)) {
       throw createHttpError(409, "Утас эсвэл Gmail хаяг аль хэдийн бүртгэлтэй байна.");

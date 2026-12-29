@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
+    "./auth/account-roles": "./platform/auth/account-roles.js",
     "./auth/credentials": "./platform/auth/credentials.js",
     "./cache/memory-cache": "./platform/cache/memory-cache.js",
     "./database/prisma": "./database/prisma.js",

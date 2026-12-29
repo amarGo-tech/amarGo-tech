@@ -1,3 +1,4 @@
+import { findAccountForNewRole, missingContact } from "@deliverhub/server-platform/auth/account-roles";
 import { appCache } from "@deliverhub/server-platform/cache/memory-cache";
 import { prisma } from "@deliverhub/server-platform/database/prisma";
 import { signJwt } from "@deliverhub/server-platform/http/jwt";
@@ -90,11 +91,10 @@ export async function registerStoreAccount(payload = {}) {
     throw error;
   }
 
-  if (await prisma.user.findFirst({ where: isEmail ? { email: username } : { phone: username } })) {
-    throw conflictError("Энэ нэвтрэх ID бүртгэлтэй байна.");
-  }
-  if (isEmail && await prisma.user.findFirst({ where: { phone } })) {
-    throw conflictError("Энэ утасны дугаар бүртгэлтэй байна. Өөр дугаар оруулна уу.");
+  const email = isEmail ? username : null;
+  const account = await findAccountForNewRole(prisma, { email, phone, password });
+  if (account?.tenantMemberships.some((membership) => membership.role === "STORE_ADMIN")) {
+    throw conflictError("Энэ Gmail эсвэл утсаар дэлгүүр аль хэдийн бүртгэлтэй байна. Нэвтэрнэ үү.");
   }
 
   const slugSuffix = Date.now().toString(36);
@@ -107,15 +107,15 @@ export async function registerStoreAccount(payload = {}) {
       data: { tenantId: tenant.id, name: storeName, slug: `${slugify(storeName)}-${slugSuffix}` },
     });
 
-    const user = await transaction.user.create({
-      data: {
-        fullName: ownerName,
-        email: isEmail ? username : null,
-        phone,
-        passwordHash: hashPassword(password),
-        tenantMemberships: { create: { tenantId: tenant.id, role: "STORE_ADMIN" } },
-      },
-    });
+    const tenantMemberships = { create: { tenantId: tenant.id, role: "STORE_ADMIN" } };
+    const user = account
+      ? await transaction.user.update({
+        where: { id: account.id },
+        data: { ...missingContact(account, { email, phone }), tenantMemberships },
+      })
+      : await transaction.user.create({
+        data: { fullName: ownerName, email, phone, passwordHash: hashPassword(password), tenantMemberships },
+      });
 
     return { tenant, store, user };
   }).catch((error) => {
