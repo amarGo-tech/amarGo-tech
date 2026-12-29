@@ -1821,7 +1821,6 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
 
     setCheckoutError("");
     setCheckoutSubmitting(true);
-    setNotice("QPay төлбөр шалгаж байна...");
 
     try {
       const result = await apiPost<{ success: boolean; status: string; message?: string; orderNo?: string }>("/customer/payments/qpay/check", {
@@ -1829,7 +1828,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
       }, session.token);
 
       if (result.status !== "PAID") {
-        setNotice(result.message ?? "Төлбөр хараахан баталгаажаагүй байна.");
+        setCheckoutError(result.message ?? "Төлбөр хараахан баталгаажаагүй байна.");
         return;
       }
 
@@ -1854,7 +1853,6 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     } catch (error) {
       const message = error instanceof Error ? error.message : "QPay төлбөр шалгахад алдаа гарлаа.";
       setCheckoutError(message);
-      setNotice(message);
     } finally {
       setCheckoutSubmitting(false);
     }

@@ -25163,3 +25163,16 @@ h2 {
   font-size: 12px;
   line-height: 1.25;
 }
+
+/* Phone product card: name and price share one left edge. */
+@media (max-width: 720px) {
+  .nomad-scroll-page .market-page .landing-product-grid article > h3,
+  .nomad-scroll-page .market-page .landing-product-grid article > strong {
+    display: block !important;
+    width: 100% !important;
+    box-sizing: border-box;
+    justify-self: stretch !important;
+    padding: 0 8px !important;
+    text-align: left !important;
+  }
+}
