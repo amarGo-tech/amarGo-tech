@@ -1,4 +1,5 @@
 import { deliveryPrice } from "../../shared/deliveryPricing";
+import { marketCategoryLabels } from "../../shared/marketCategories";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { useRef } from "react";
@@ -126,6 +127,7 @@ type StoreDirectoryItem = {
   productCount: number;
   orderCount: number;
   categories: string[];
+  logoUrl?: string;
     products: Array<{
     id: string;
     name: string;
@@ -212,7 +214,7 @@ const qpayBankOptions: Array<{ id: QpayBankId; label: string; mark: string; alia
   { id: "qpaywallet", label: "QPAY wallet", mark: "QP", aliases: ["qpay", "wallet"], logoUrl: "https://qpay.mn/q/img/qpay-wallet.webp" },
 ];
 const productsPerMarketPage = marketRowsPerPage * marketCardsPerRow;
-const marketCategoryFilters = ["Бүгд", "Хүнс", "Гэр ахуй", "Хоол захиалга", "Эмийн сан", "Цэцгийн дэлгүүр", "Спорт бараа", "Цахилгаан бараа", "Хувцас", "Гар утас, дагалдах", "Гоо сайхан", "Бусад"] as const;
+const marketCategoryFilters = ["Бүгд", ...marketCategoryLabels];
 const groupedMarketCategories: Record<string, string[]> = {
   "Хүнс": ["Хүнс", "Мах", "Талх", "Сүү"],
   "Гэр ахуй": ["Гэр ахуй"],
@@ -420,7 +422,7 @@ function primaryMarketFilterForStore(store: StoreDirectoryItem) {
 }
 
 function storeMatchesMarketFilter(store: StoreDirectoryItem, filter: string) {
-  return filter === "Бүгд" || primaryMarketFilterForStore(store) === filter;
+  return filter === "Бүгд" || store.categories.includes(filter) || primaryMarketFilterForStore(store) === filter;
 }
 
 function storeMatchesMarketSearch(store: StoreDirectoryItem, search: string) {
@@ -561,6 +563,8 @@ function marketStorePriority(store: StoreDirectoryItem) {
   const normalizedName = store.name.toLowerCase();
   if (normalizedName === "номин маркет" || normalizedName === "nomin market") return 0;
   if (normalizedName.includes("номин") || normalizedName.includes("nomin")) return 1;
+  // Stores that set up their own logo come before the demo directory.
+  if (store.logoUrl) return 1;
   return 2;
 }
 
@@ -2331,7 +2335,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
               </label>
               <div className="landing-store-cards">
                 {filteredStores.map((store) => {
-                  const brand = storeBrandFor(store.name, store.categories[0]);
+                  const brand = store.logoUrl ? { logoUrl: store.logoUrl } : storeBrandFor(store.name, store.categories[0]);
                   const isActive = selectedStore?.id === store.id;
                   return (
                     <button className={isActive ? "active" : ""} key={store.id} onClick={() => selectMarketStore(store.id)} type="button">
@@ -2352,7 +2356,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
               {!selectedStore ? (
                 <p className="market-empty">Дээрээс төрөл сонгоод, дэлгүүрийн card дээр дарахад бараанууд нь энд гарна.</p>
               ) : pagedStoreProductGroups.length ? pagedStoreProductGroups.map(({ store, products }) => {
-                const brand = storeBrandFor(store.name, store.categories[0]);
+                const brand = store.logoUrl ? { logoUrl: store.logoUrl } : storeBrandFor(store.name, store.categories[0]);
                 return (
                   <section className="market-store-section" key={store.id}>
                     <header>

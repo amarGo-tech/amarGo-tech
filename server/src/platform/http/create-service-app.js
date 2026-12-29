@@ -50,7 +50,8 @@ export function createServiceApp({ serviceName, registerRoutes }) {
   app.use(metricsMiddleware());
   app.use(securityHeadersMiddleware);
   app.use(corsMiddleware);
-  app.use(express.json());
+  // Store logos and product pictures are sent inside the JSON body.
+  app.use(express.json({ limit: "1mb" }));
 
   app.get("/health", (_request, response) => {
     response.json({ ok: true, service: serviceName });

@@ -3,7 +3,9 @@ import { InteractiveRouteMap, type RouteMapLine, type RouteMapMarker } from "../
 import { NotificationBell, type NotificationItem } from "../../components/NotificationBell";
 import { StateBlock } from "../../components/StateBlock";
 import { postJson } from "../../shared/api";
+import { useApiResource } from "../../shared/useApiResource";
 import { nominStoreProfile } from "../../shared/nominCatalog";
+import { marketCategoryLabels } from "../../shared/marketCategories";
 import { ConfirmDeleteModal, emptyProfile, ProductFormModal, readStored, StoreSettingsPanel, writeStored, type ProductItem, type StoreProfile } from "./StoreEditors";
 import { formatOrderDateTime } from "../../shared/orderStatus";
 import type { StoreOrder } from "../../shared/types";
@@ -193,6 +195,25 @@ function trackingStatusLabel(tracking?: StoreDeliveryTracking | null) {
 function isForStore(order: StoreOrder, store?: StoreIdentity) {
   if (!store) return true;
   return order.storeId === store.id || displayStoreName(order.storeName) === displayStoreName(store.storeName) || (!order.storeId && !order.storeName);
+}
+
+type StoreCatalog = {
+  profile: StoreProfile;
+  products: Array<Omit<ProductItem, "price"> & { priceMnt: number }>;
+};
+
+const legacyCategories: Record<string, string> = { "Амттан": "Хүнс", "Ундаа": "Хүнс", "Мах": "Хүнс", "Сүү": "Хүнс", "Талх": "Хүнс", "Жимс": "Хүнс", "Ногоо": "Хүнс", "Бэлэн хоол": "Хоол захиалга", "Ахуй": "Гэр ахуй" };
+
+function productPayload(product: ProductItem) {
+  return {
+    id: product.id || undefined,
+    name: product.name,
+    category: marketCategoryLabels.includes(product.category) ? product.category : legacyCategories[product.category] ?? "Бусад",
+    priceMnt: Number(product.price.replace(/\D/g, "")),
+    stockCount: product.stockCount,
+    description: product.description,
+    imageUrl: product.imageUrl,
+  };
 }
 
 function storeKey(base: string, store?: StoreIdentity) {
@@ -453,14 +474,15 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
   const [notice, setNotice] = useState<string | null>(null);
   const [productSearch, setProductSearch] = useState("");
   const [productPage, setProductPage] = useState(1);
-  // Each store starts with no products; they are saved per store in this browser.
-  const productsKey = storeKey(localStoreProductsKey, store);
-  const profileKey = storeKey(localStoreProfileKey, store);
-  const [products, setProducts] = useState<ProductItem[]>(() => readStored<ProductItem[]>(productsKey, []));
+  // Products and the store profile are saved on the server, so the market shows them.
+  const catalog = useApiResource<StoreCatalog>("/catalog");
+  const refetchCatalog = catalog.refetch;
+  const [products, setProducts] = useState<ProductItem[]>([]);
   // undefined: form closed, null: adding a new product.
   const [editingProduct, setEditingProduct] = useState<ProductItem | null | undefined>(undefined);
   const [deletingProduct, setDeletingProduct] = useState<ProductItem | null>(null);
-  const [profile, setProfile] = useState<StoreProfile>(() => readStored(profileKey, emptyProfile));
+  const profile = catalog.data?.profile ?? emptyProfile;
+  const importStarted = useRef(false);
   const storeName = profile.name || displayStoreName(store?.storeName);
   const [localOrders, setLocalOrders] = useState<StoreOrder[]>(() => readLocalOrders(store));
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
@@ -492,8 +514,16 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
   }, [themeMode]);
 
   useEffect(() => {
-    if (!writeStored(productsKey, products)) setNotice("Барааг хадгалж чадсангүй. Browser-ийн санах ой дүүрсэн байна.");
-  }, [products, productsKey]);
+    if (!catalog.data) return;
+    setProducts(catalog.data.products.map((product) => ({ ...product, price: `₮${product.priceMnt.toLocaleString("mn-MN")}` })));
+  }, [catalog.data]);
+
+  // Earlier versions kept products and the logo only in this browser. Upload them once.
+  useEffect(() => {
+    if (!catalog.data || importStarted.current) return;
+    importStarted.current = true;
+    void importBrowserData(catalog.data);
+  }, [catalog.data]);
 
   useEffect(() => {
     // The countdown runs locally, independently of dashboard refreshes.
@@ -556,22 +586,67 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
     };
   }, [store?.id, store?.storeName]);
 
-  function saveProduct(saved: ProductItem) {
-    setProducts((current) => (current.some((product) => product.sku === saved.sku)
-      ? current.map((product) => (product.sku === saved.sku ? saved : product))
-      : [saved, ...current]));
+  function showError(error: unknown) {
+    setNotice(error instanceof Error ? error.message : "Хадгалах үед алдаа гарлаа.");
+  }
+
+  async function importBrowserData(current: StoreCatalog) {
+    const productsKey = storeKey(localStoreProductsKey, store);
+    const profileKey = storeKey(localStoreProfileKey, store);
+    const savedProducts = readStored<ProductItem[]>(productsKey, []);
+    const savedProfile = readStored<StoreProfile | null>(profileKey, null);
+    if (!savedProducts.length && !savedProfile) return;
+
+    try {
+      if (savedProfile) {
+        if (!current.profile.logoUrl) {
+          await postJson("/profile", { ...current.profile, ...savedProfile, categories: current.profile.categories });
+        }
+        localStorage.removeItem(profileKey);
+      }
+      if (!current.products.length) {
+        // Oldest first, and forget each one once it is saved, so a retry cannot duplicate it.
+        for (let index = savedProducts.length - 1; index >= 0; index -= 1) {
+          await postJson("/products", productPayload({ ...savedProducts[index], id: "" }));
+          writeStored(productsKey, savedProducts.slice(0, index));
+        }
+      }
+      localStorage.removeItem(productsKey);
+      await refetchCatalog({ silent: true });
+    } catch (error) {
+      showError(error);
+    }
+  }
+
+  async function saveProduct(saved: ProductItem) {
     setEditingProduct(undefined);
+    try {
+      await postJson("/products", productPayload(saved));
+      await refetchCatalog({ silent: true });
+      setNotice(`${saved.name} хадгалагдлаа.`);
+    } catch (error) {
+      showError(error);
+    }
   }
 
-  function deleteProduct(sku: string) {
-    setProducts((current) => current.filter((product) => product.sku !== sku));
+  async function deleteProduct(id: string) {
     setDeletingProduct(null);
+    try {
+      await postJson(`/products/${id}/delete`);
+      await refetchCatalog({ silent: true });
+    } catch (error) {
+      showError(error);
+    }
   }
 
-  function saveProfile(next: StoreProfile) {
-    if (!writeStored(profileKey, next)) return false;
-    setProfile(next);
-    return true;
+  async function saveProfile(next: StoreProfile) {
+    try {
+      await postJson("/profile", next);
+      await refetchCatalog({ silent: true });
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : "Хадгалах үед алдаа гарлаа.";
+    }
   }
 
   function storeLogo() {
@@ -1293,11 +1368,11 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
     const pageStart = (currentProductPage - 1) * productsPerPage;
     const pagedProducts = filteredProducts.slice(pageStart, pageStart + productsPerPage);
     const updateProductStock = (sku: string, delta: number) => {
-      setProducts((current) => current.map((product) => (
-        product.sku === sku
-          ? { ...product, stockCount: Math.max(0, product.stockCount + delta) }
-          : product
-      )));
+      const target = products.find((product) => product.sku === sku);
+      if (!target) return;
+      const stockCount = Math.max(0, target.stockCount + delta);
+      setProducts((current) => current.map((product) => (product.sku === sku ? { ...product, stockCount } : product)));
+      void postJson(`/products/${target.id}/stock`, { stockCount }).catch(showError);
     };
     return (
       <section className="store-inventory-experience">
@@ -1651,7 +1726,9 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
                 {activeTab === "products" && renderProducts()}
                 {activeTab === "reports" && renderSimple(text.reportTitle)}
                 {activeTab === "settings" && (
-                  <StoreSettingsPanel onSave={saveProfile} profile={{ ...profile, name: storeName }} title={text.settingsTitle} />
+                  catalog.data
+                    ? <StoreSettingsPanel onSave={saveProfile} profile={{ ...profile, name: storeName }} title={text.settingsTitle} />
+                    : <p>{catalog.error ?? "Уншиж байна..."}</p>
                 )}
                 {activeTab === "payment" && renderSubscriptionPayment(dashboard.data)}
               </>
@@ -1660,10 +1737,10 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
         </div>
       </section>
       {editingProduct !== undefined ? (
-        <ProductFormModal onClose={() => setEditingProduct(undefined)} onSave={saveProduct} product={editingProduct} />
+        <ProductFormModal categories={profile.categories} onClose={() => setEditingProduct(undefined)} onSave={saveProduct} product={editingProduct} />
       ) : null}
       {deletingProduct ? (
-        <ConfirmDeleteModal name={deletingProduct.name} onCancel={() => setDeletingProduct(null)} onConfirm={() => deleteProduct(deletingProduct.sku)} />
+        <ConfirmDeleteModal name={deletingProduct.name} onCancel={() => setDeletingProduct(null)} onConfirm={() => void deleteProduct(deletingProduct.id)} />
       ) : null}
       <button className="store-mobile-fab" onClick={openManualOrderForm} type="button" aria-label={text.newDelivery}>
         +

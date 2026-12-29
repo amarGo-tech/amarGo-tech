@@ -1,6 +1,8 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
+import { marketCategoryLabels } from "../../shared/marketCategories";
 
 export type ProductItem = {
+  id: string;
   name: string;
   sku: string;
   category: string;
@@ -16,9 +18,10 @@ export type StoreProfile = {
   phone: string;
   address: string;
   description: string;
+  categories: string[];
 };
 
-export const emptyProfile: StoreProfile = { name: "", logoUrl: "", phone: "", address: "", description: "" };
+export const emptyProfile: StoreProfile = { name: "", logoUrl: "", phone: "", address: "", description: "", categories: [] };
 
 export function readStored<T>(key: string, fallback: T): T {
   try {
@@ -90,13 +93,15 @@ function ImageField({ label, value, maxSize, type, onChange }: {
   );
 }
 
-export function ProductFormModal({ product, onClose, onSave }: {
+export function ProductFormModal({ product, categories, onClose, onSave }: {
   product: ProductItem | null;
+  categories: string[];
   onClose: () => void;
   onSave: (product: ProductItem) => void;
 }) {
   const [name, setName] = useState(product?.name ?? "");
-  const [category, setCategory] = useState(product?.category ?? "");
+  const options = categories.length ? categories : marketCategoryLabels;
+  const [category, setCategory] = useState(product && marketCategoryLabels.includes(product.category) ? product.category : options[0]);
   const [price, setPrice] = useState(product?.price.replace(/\D/g, "") ?? "");
   const [stock, setStock] = useState(product ? String(product.stockCount) : "");
   const [description, setDescription] = useState(product?.description ?? "");
@@ -105,14 +110,15 @@ export function ProductFormModal({ product, onClose, onSave }: {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!name.trim() || !category.trim() || !(Number(price) > 0)) {
-      setError("Нэр, ангилал, үнээ зөв оруулна уу.");
+    if (!name.trim() || !(Number(price) > 0)) {
+      setError("Нэр, үнээ зөв оруулна уу.");
       return;
     }
     onSave({
+      id: product?.id ?? "",
       sku: product?.sku ?? `SKU-${Date.now().toString(36).toUpperCase()}`,
       name: name.trim(),
-      category: category.trim(),
+      category,
       price: `₮${Number(price).toLocaleString("mn-MN")}`,
       stockCount: Number(stock || 0),
       description: description.trim(),
@@ -131,11 +137,15 @@ export function ProductFormModal({ product, onClose, onSave }: {
         </header>
         <form className="store-edit-form" onSubmit={submit}>
           <label>Барааны нэр<input onChange={(event) => setName(event.target.value)} required value={name} /></label>
-          <label>Ангилал<input onChange={(event) => setCategory(event.target.value)} required value={category} /></label>
+          <label>Ангилал
+            <select onChange={(event) => setCategory(event.target.value)} value={category}>
+              {[...new Set([...options, category])].map((option) => <option key={option} value={option}>{option}</option>)}
+            </select>
+          </label>
           <label>Үнэ (₮)<input inputMode="numeric" onChange={(event) => setPrice(event.target.value.replace(/\D/g, ""))} required value={price} /></label>
           <label>Үлдэгдэл (ш)<input inputMode="numeric" onChange={(event) => setStock(event.target.value.replace(/\D/g, ""))} placeholder="0" value={stock} /></label>
           <label>Тайлбар<textarea onChange={(event) => setDescription(event.target.value)} rows={2} value={description} /></label>
-          <ImageField label="Барааны зураг" maxSize={600} onChange={setImageUrl} type="image/jpeg" value={imageUrl} />
+          <ImageField label="Барааны зураг" maxSize={480} onChange={setImageUrl} type="image/jpeg" value={imageUrl} />
           {error ? <p role="alert">{error}</p> : null}
           <footer>
             <button onClick={onClose} type="button">Болих</button>
@@ -172,7 +182,7 @@ export function ConfirmDeleteModal({ name, onCancel, onConfirm }: {
 export function StoreSettingsPanel({ title, profile, onSave }: {
   title: string;
   profile: StoreProfile;
-  onSave: (profile: StoreProfile) => boolean;
+  onSave: (profile: StoreProfile) => Promise<string | null>;
 }) {
   const [draft, setDraft] = useState(profile);
   const [message, setMessage] = useState("");
@@ -182,20 +192,21 @@ export function StoreSettingsPanel({ title, profile, onSave }: {
     setMessage("");
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft.name.trim()) {
       setMessage("Дэлгүүрийн нэрээ оруулна уу.");
       return;
     }
-    const saved = onSave({
+    setMessage("Хадгалж байна...");
+    const error = await onSave({
       ...draft,
       name: draft.name.trim(),
       phone: draft.phone.trim(),
       address: draft.address.trim(),
       description: draft.description.trim(),
     });
-    setMessage(saved ? "Тохиргоо хадгалагдлаа." : "Хадгалж чадсангүй. Browser-ийн санах ой дүүрсэн байна.");
+    setMessage(error ?? "Тохиргоо хадгалагдлаа.");
   }
 
   return (
@@ -207,6 +218,23 @@ export function StoreSettingsPanel({ title, profile, onSave }: {
         <label>Утас<input inputMode="tel" onChange={(event) => update({ phone: event.target.value })} value={draft.phone} /></label>
         <label>Хаяг<input onChange={(event) => update({ address: event.target.value })} value={draft.address} /></label>
         <label>Танилцуулга<textarea onChange={(event) => update({ description: event.target.value })} rows={3} value={draft.description} /></label>
+        <fieldset className="store-category-picker">
+          <legend>Дэлгүүрийн ангилал (маркет дээр энэ шүүлтүүрт гарна)</legend>
+          {marketCategoryLabels.map((category) => {
+            const selected = draft.categories.includes(category);
+            return (
+              <button
+                aria-pressed={selected}
+                className={selected ? "active" : ""}
+                key={category}
+                onClick={() => update({ categories: selected ? draft.categories.filter((item) => item !== category) : [...draft.categories, category] })}
+                type="button"
+              >
+                {category}
+              </button>
+            );
+          })}
+        </fieldset>
         {message ? <p role="status">{message}</p> : null}
         <footer>
           <button type="submit">Хадгалах</button>

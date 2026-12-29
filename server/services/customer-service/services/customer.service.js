@@ -707,12 +707,12 @@ export async function listCustomerStores(userId, input = {}) {
           take: 50,
           include: {
             category: true,
-            variants: { take: 1 },
+            variants: { take: 1, include: { inventoryItems: true } },
             media: { take: 1, orderBy: { sortOrder: "asc" } },
           },
         },
         _count: {
-          select: { products: true, orders: true },
+          select: { products: { where: { isActive: true } }, orders: true },
         },
       },
     }),
@@ -720,12 +720,13 @@ export async function listCustomerStores(userId, input = {}) {
 
   const items = stores.map((store) => {
     const branch = store.branches[0];
-    const categories = [...new Set(store.products.map((product) => product.category?.name).filter(Boolean))];
+    const categories = [...new Set([...(store.categories ?? []), ...store.products.map((product) => product.category?.name).filter(Boolean)])];
     return {
       id: store.id,
       name: store.name,
       description: store.description ?? "Хэрэглэгчдэд нээлттэй маркет",
       slug: store.slug,
+      logoUrl: store.logoUrl ?? "",
       address: branch?.address ?? "Хаяг бүртгэгдээгүй",
       latitude: branch?.latitude ? Number(branch.latitude) : null,
       longitude: branch?.longitude ? Number(branch.longitude) : null,
@@ -742,6 +743,9 @@ export async function listCustomerStores(userId, input = {}) {
           priceMnt: variant?.priceMnt?.toString() ?? "0",
           weightGrams: variant?.weightGrams ?? 500,
           imageUrl: product.media[0]?.url ?? "",
+          ...(variant?.inventoryItems?.length
+            ? { stockCount: variant.inventoryItems.reduce((sum, item) => sum + item.quantity, 0) }
+            : {}),
         };
       }),
     };

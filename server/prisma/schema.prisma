@@ -355,6 +355,9 @@ model Store {
   name        String
   slug        String    @unique
   description String?
+  logoUrl     String?
+  phone       String?
+  categories  String[]  @default([])
   isActive    Boolean   @default(true)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
