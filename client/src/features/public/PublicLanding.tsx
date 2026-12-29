@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { useRef } from "react";
 import { createCameraSession } from "../../shared/cameraSession";
-import { reverseAddressText } from "../../shared/deliveryLocation";
+import { fetchDeliveryAddress, preciseLocation, watchAccurateLocation } from "../../shared/deliveryLocation";
 
 import { BrandLogo } from "../../components/BrandLogo";
 import { InteractiveRouteMap, type RouteMapLine, type RouteMapMarker } from "../../components/InteractiveRouteMap";
@@ -776,54 +776,6 @@ function qpayBankLinkFor(
   });
 }
 
-type LocationSuggestion = {
-  id: string;
-  label: string;
-  detail: string;
-};
-
-type NominatimAddress = {
-  house_number?: string;
-  road?: string;
-  pedestrian?: string;
-  footway?: string;
-  neighbourhood?: string;
-  suburb?: string;
-  district?: string;
-  city?: string;
-  town?: string;
-  state?: string;
-  country?: string;
-};
-
-type NominatimPlace = {
-  place_id?: number;
-  display_name?: string;
-  name?: string;
-  lat?: string;
-  lon?: string;
-  address?: NominatimAddress;
-};
-
-async function fetchLocationSuggestions(location: GeoLocation): Promise<LocationSuggestion[]> {
-  const url = new URL("https://nominatim.openstreetmap.org/reverse");
-  url.searchParams.set("format", "jsonv2");
-  url.searchParams.set("lat", String(location.latitude));
-  url.searchParams.set("lon", String(location.longitude));
-  url.searchParams.set("addressdetails", "1");
-  url.searchParams.set("accept-language", "mn,en");
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 12000);
-  try {
-    const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) throw new Error("Хаяг татахад алдаа гарлаа.");
-    const place = await response.json() as NominatimPlace;
-    const text = reverseAddressText(place);
-    return text ? [{ id: String(place.place_id ?? "gps"), label: text, detail: text }] : [];
-  } finally {
-    window.clearTimeout(timeout);
-  }
-}
 function fixMojibake(value: string) {
   if (!/[ÃÐÑÒÓ]/.test(value)) return value;
 
@@ -1076,7 +1028,14 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const [addressText, setAddressText] = useState("");
   const [addressUnit, setAddressUnit] = useState("");
   const [addressLabel, setAddressLabel] = useState("Одоогийн байршил");
-  const [, setLocationSuggestions] = useState<LocationSuggestion[]>([]);
+  const [mapOpen, setMapOpen] = useState(false);
+  const stopGpsRef = useRef<(() => void) | null>(null);
+  const addressLookupRef = useRef<AbortController | null>(null);
+  const autoAddressRef = useRef("");
+  useEffect(() => () => {
+    stopGpsRef.current?.();
+    addressLookupRef.current?.abort();
+  }, []);
   const [checkoutEmail, setCheckoutEmail] = useState("");
   const [checkoutPhone, setCheckoutPhone] = useState("");
   const [addressLookupLoading, setAddressLookupLoading] = useState(false);
@@ -1558,12 +1517,6 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     setQpayPayment(null);
   }, [qpayDraftKey]);
 
-  function chooseLocationSuggestion(suggestion: LocationSuggestion) {
-    setAddressLabel(suggestion.label);
-    setAddressText(suggestion.detail || suggestion.label);
-    setAddressError("");
-  }
-
   function openMarket() {
     setSection("market");
     setCartOpen(false);
@@ -1910,47 +1863,78 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     }
   }
 
+  async function fillAddressFromPoint(point: GeoLocation) {
+    addressLookupRef.current?.abort();
+    const controller = new AbortController();
+    addressLookupRef.current = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    setAddressLookupLoading(true);
+    let found = "";
+    try {
+      found = (await fetchDeliveryAddress(point, controller.signal))?.label ?? "";
+    } catch {
+      found = "";
+    } finally {
+      window.clearTimeout(timeout);
+    }
+    if (addressLookupRef.current !== controller) return;
+    // Only replace text that we filled ourselves, never what the customer typed.
+    const previous = autoAddressRef.current;
+    autoAddressRef.current = found;
+    setAddressText((current) => (!current.trim() || current === previous ? found : current));
+    setAddressLabel(found || "Цэг тэмдэглэгдсэн. Дүүрэг, хороо, гудамжаа гараар бичнэ үү.");
+    setAddressLookupLoading(false);
+    setLoading(false);
+  }
+
   function useCurrentLocation() {
     if (!navigator.geolocation) {
-      setNotice("Таны browser location дэмжихгүй байна. Хаягаа текстээр оруулна уу.");
+      setNotice("Таны browser location дэмжихгүй байна. Газрын зураг дээр цэгээ сонгоно уу.");
+      setMapOpen(true);
       return;
     }
 
+    stopGpsRef.current?.();
+    addressLookupRef.current?.abort();
+    addressLookupRef.current = null;
     setLoading(true);
     setAddressLookupLoading(true);
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const nextLocation = {
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          accuracy: position.coords.accuracy,
-        };
-        setLocation(nextLocation);
-        setAddressError("");
-        try {
-          const suggestions = await fetchLocationSuggestions(nextLocation);
-          setLocationSuggestions(suggestions);
-          if (suggestions[0]) {
-            chooseLocationSuggestion(suggestions[0]);
-            setNotice("Байршлын ойролцоох хаягийг оллоо. Буруу бол доорх сонголтоос сонгоод, байр/тоотоо нэмээрэй.");
-          } else {
-            setNotice("GPS авлаа. Хаягийн нэр олдсонгүй, хаягаа гараар оруулаад байр/тоотоо нэмээрэй.");
-          }
-        } catch {
-          setLocationSuggestions([]);
-          setNotice("GPS авлаа. Хаягийн нэр татахад алдаа гарлаа, хаягаа гараар оруулаад байр/тоотоо нэмээрэй.");
-        } finally {
-          setAddressLookupLoading(false);
-          setLoading(false);
-        }
+    setAddressError("");
+    stopGpsRef.current = watchAccurateLocation({
+      geolocation: navigator.geolocation,
+      onPosition: (position) => {
+        setLocation(position);
+        setMapOpen(true);
       },
-      () => {
-        setAddressError("GPS зөвшөөрөгдсөнгүй. Хүргэлт хийхийн тулд одоогийн байршлаа заавал зөвшөөрнө үү.");
+      onComplete: (position) => {
+        setLocation(position);
+        setMapOpen(true);
+        if (preciseLocation(position)) {
+          setNotice("Байршил авлаа. Газрын зураг дээр цэгээ шалгаад, буруу бол зөөж засна уу.");
+          void fillAddressFromPoint(position);
+          return;
+        }
+        setAddressLabel("GPS нарийвчлал муу байна. Газрын зураг дээр цэгээ зөөж сонгоно уу.");
+        setNotice("GPS нарийвчлал муу байна. Утасныхаа тохиргооноос нарийн байршлыг (Precise Location) асаана уу.");
         setAddressLookupLoading(false);
         setLoading(false);
       },
-      { enableHighAccuracy: true, timeout: 12000 },
-    );
+      onError: () => {
+        setAddressError("GPS байршил авч чадсангүй. Зөвшөөрлөө шалгах эсвэл газрын зураг дээр цэгээ сонгоно уу.");
+        setMapOpen(true);
+        setAddressLookupLoading(false);
+        setLoading(false);
+      },
+    });
+  }
+
+  function selectMapPoint(point: { lat: number; lng: number }) {
+    stopGpsRef.current?.();
+    const selected = { latitude: point.lat, longitude: point.lng };
+    setLocation(selected);
+    setAddressError("");
+    setNotice("Хүргэх цэгийг сонголоо.");
+    void fillAddressFromPoint(selected);
   }
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
@@ -3053,7 +3037,28 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                           {location ? "GPS шинэчлэх" : "Одоогийн байршил авах"}
                         </button>
                       </div>
-                      <span role="status">{location ? addressLabel : "Байршлаа авна уу."}</span>
+                      <span role="status">
+                        {location ? addressLabel : "Байршлаа авна уу."}
+                        {location?.accuracy ? ` (±${Math.round(location.accuracy)} м)` : ""}
+                      </span>
+                      {mapOpen ? (
+                        <InteractiveRouteMap
+                          className="delivery-address-map"
+                          initialZoom={16}
+                          markers={location ? [{
+                            id: "delivery",
+                            kind: "gps",
+                            label: "Хүргэх цэг",
+                            point: { lat: location.latitude, lng: location.longitude },
+                            accuracyMeters: location.accuracy,
+                          }] : []}
+                          onSelectPoint={selectMapPoint}
+                        />
+                      ) : (
+                        <button className="landing-map-open" onClick={() => setMapOpen(true)} type="button">
+                          Газрын зураг дээр сонгох
+                        </button>
+                      )}
                       {addressLookupLoading ? (
                         <div className="landing-address-loading" role="status">
                           <span aria-hidden="true" />
@@ -3162,13 +3167,6 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                       </section>
                     ) : null}
 
-                    {checkoutError ? <p className="landing-checkout-error" role="alert">{checkoutError}</p> : null}
-                    <footer className="landing-checkout-form-footer">
-                      <button className="landing-checkout-submit" onClick={qpayPayment ? checkQpayPaymentStatus : checkoutOrder} type="button" disabled={checkoutSubmitting}>
-                        <span>{checkoutSubmitting ? "Шалгаж байна..." : qpayPayment ? "Төлбөр шалгах" : "Төлбөр төлөх"}</span>
-                      </button>
-                      <button className="landing-checkout-cancel" onClick={() => setCartOpen(false)} type="button">Буцах</button>
-                    </footer>
                   </div>
 
                   <aside className="landing-checkout-summary">
@@ -3197,6 +3195,13 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                       <span><em>Хөнгөлөлт</em><strong>-{formatMnt(0)}</strong></span>
                       <span><em>Нийт дүн</em><strong>{deliveryFee === null ? "—" : formatMnt(checkoutTotal)}</strong></span>
                     </div>
+                    {checkoutError ? <p className="landing-checkout-error" role="alert">{checkoutError}</p> : null}
+                    <footer className="landing-checkout-form-footer">
+                      <button className="landing-checkout-submit" onClick={qpayPayment ? checkQpayPaymentStatus : checkoutOrder} type="button" disabled={checkoutSubmitting}>
+                        <span>{checkoutSubmitting ? "Шалгаж байна..." : qpayPayment ? "Төлбөр шалгах" : "Төлбөр төлөх"}</span>
+                      </button>
+                      <button className="landing-checkout-cancel" onClick={() => setCartOpen(false)} type="button">Буцах</button>
+                    </footer>
                     <div className="landing-checkout-trust">
                       <div>
                         <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">

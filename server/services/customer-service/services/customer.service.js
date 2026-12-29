@@ -10,6 +10,7 @@ import {
   verifyPassword,
 } from "@deliverhub/server-platform/auth/credentials";
 import { prisma } from "@deliverhub/server-platform/database/prisma";
+import { sendMail } from "@deliverhub/server-platform/email/smtp-mailer";
 import { signJwt } from "@deliverhub/server-platform/http/jwt";
 import { otpMatches } from "@deliverhub/server-platform/security/otp";
 import { createNotificationFromEvent } from "@deliverhub/server-platform/notifications/notification-center";
@@ -809,6 +810,32 @@ export async function listCustomerStores(userId, input = {}) {
   };
 }
 
+async function sendOrderPlacedEmail(order, quote) {
+  const to = quote.contactEmail ?? order.customer?.email;
+  if (!to) return;
+  const items = order.items.map((item) => `- ${item.productName} x${item.quantity}`).join("\n");
+  try {
+    const sent = await sendMail({
+      to,
+      subject: "Таны захиалга амжилттай илгээгдлээ",
+      text: [
+        "Сайн байна уу,",
+        "",
+        `Таны захиалга амжилттай илгээгдэж, төлбөр баталгаажлаа. Дэлгүүр: ${order.store.name}`,
+        items,
+        `Нийт дүн: ${Number(order.totalMnt).toLocaleString("en-US")}₮`,
+        "",
+        "Захиалгын явцаа апп-ын «Миний захиалсан» хэсгээс шалгах боломжтой.",
+        "",
+        "DeliverHub",
+      ].join("\n"),
+    });
+    if (!sent) console.warn("order_placed_email_not_sent", { orderId: order.id });
+  } catch (error) {
+    console.warn("order_placed_email_failed", { orderId: order.id, message: error.message });
+  }
+}
+
 export async function confirmQpayPayment(input = {}, { userId } = {}) {
   const providerInvoiceId = String(
     input.invoice_id
@@ -871,9 +898,11 @@ export async function confirmQpayPayment(input = {}, { userId } = {}) {
   const providerTransactionId = String(paidRow.payment_id ?? paidRow.transaction_id ?? invoice.providerInvoiceId);
   const idempotencyKey = `qpay:${invoice.id}:${providerTransactionId}`;
 
-  await prisma.$transaction(async (tx) => {
-    await tx.paymentInvoice.update({
-      where: { id: invoice.id },
+  const firstConfirmation = await prisma.$transaction(async (tx) => {
+    // QPay's callback and the app's own check can arrive together; only the
+    // one that flips the invoice goes on, so the order is announced once.
+    const claimed = await tx.paymentInvoice.updateMany({
+      where: { id: invoice.id, status: { not: PaymentStatus.PAID } },
       data: {
         status: PaymentStatus.PAID,
         paidAt: new Date(),
@@ -884,6 +913,8 @@ export async function confirmQpayPayment(input = {}, { userId } = {}) {
         },
       },
     });
+
+    if (!claimed.count) return false;
 
     await tx.paymentTransaction.upsert({
       where: { idempotencyKey },
@@ -917,10 +948,15 @@ export async function confirmQpayPayment(input = {}, { userId } = {}) {
         },
       },
     });
+    return true;
   });
 
   appCache.forget?.(`customer:tracking:${invoice.order.customer.userId}`);
-  publishPaidOrder(invoice.order, quote, "QPay");
+  if (firstConfirmation) {
+    publishPaidOrder(invoice.order, quote, "QPay");
+    // Not awaited: a slow mail provider must not hold up the payment response.
+    void sendOrderPlacedEmail(invoice.order, quote);
+  }
 
   return {
     success: true,

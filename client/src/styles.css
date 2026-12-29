@@ -25110,3 +25110,41 @@ h2 {
     overflow-wrap: anywhere;
   }
 }
+
+.landing-checkout-address > .landing-map-open {
+  width: 100%;
+  min-height: 44px;
+  margin: 8px 0;
+  border: 1px solid #ea580c;
+  border-radius: 10px;
+  background: #fff;
+  color: #ea580c;
+  font-weight: 700;
+}
+
+.landing-checkout-summary > .landing-checkout-form-footer,
+.landing-checkout-summary > .landing-checkout-error {
+  margin-top: 12px;
+}
+
+.landing-checkout-form .landing-qpay-panel .landing-qpay-more-apps {
+  height: auto;
+  min-height: 52px;
+  margin-top: 4px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.landing-checkout-address > .landing-map-open {
+  justify-self: stretch;
+  box-sizing: border-box;
+}
+
+.landing-checkout-address .delivery-address-map .interactive-route-controls button {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 8px;
+}
