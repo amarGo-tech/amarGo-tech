@@ -3,6 +3,7 @@ import { marketCategoryLabels, subcategoriesOf, subcategoryFor } from "../../sha
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { useRef } from "react";
+import { createPortal } from "react-dom";
 import { createCameraSession } from "../../shared/cameraSession";
 import { fetchDetailedAddress, watchAccurateLocation } from "../../shared/deliveryLocation";
 
@@ -137,6 +138,7 @@ type StoreDirectoryItem = {
     weightGrams: number;
     imageUrl?: string;
     stockCount?: number;
+    description?: string;
   }>;
 };
 
@@ -663,6 +665,7 @@ function syncedNominStore(base?: Partial<StoreDirectoryItem>): StoreDirectoryIte
     weightGrams: product.weightGrams,
     imageUrl: nominProductImage(product),
     stockCount: product.stockCount,
+    description: product.description,
   }));
 
   return {
@@ -1027,6 +1030,8 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const [addressText, setAddressText] = useState("");
   const [addressUnit, setAddressUnit] = useState("");
   const [addressLabel, setAddressLabel] = useState("Одоогийн байршил");
+  const [productView, setProductView] = useState<{ product: { id: string; name: string; category: string; priceMnt: number | string; stockCount?: number; description?: string }; image: string; storeName: string } | null>(null);
+  const [productInfoOpen, setProductInfoOpen] = useState(false);
   const stopGpsRef = useRef<(() => void) | null>(null);
   const addressLookupRef = useRef<AbortController | null>(null);
   const autoAddressRef = useRef("");
@@ -2393,7 +2398,12 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                           </button>
                           <img
                             alt={product.name}
+                            className="landing-product-photo"
                             src={productImageFor(product)}
+                            onClick={(event) => {
+                              setProductView({ product, image: event.currentTarget.src, storeName: store.name });
+                              setProductInfoOpen(false);
+                            }}
                             onError={(event) => {
                               event.currentTarget.src = productPlaceholderUrl(product);
                             }}
@@ -3484,6 +3494,38 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
       {section === "contact" ? contactPageContent : null}
 
       {section === "courier" ? courierPageContent : null}
+      {productView && createPortal(
+        <div className="product-sheet" role="dialog" aria-modal="true" aria-label={productView.product.name} onClick={() => setProductView(null)}>
+          <div className="product-sheet-card" onClick={(event) => event.stopPropagation()}>
+            <button className="product-sheet-close" onClick={() => setProductView(null)} type="button" aria-label="Хаах">×</button>
+            <img alt={productView.product.name} src={productView.image} />
+            <h3>{productView.product.name}</h3>
+            <strong>{formatMnt(Number(productView.product.priceMnt))}</strong>
+            <button className="product-sheet-toggle" aria-expanded={productInfoOpen} onClick={() => setProductInfoOpen((open) => !open)} type="button">
+              Дэлгэрэнгүй {productInfoOpen ? "▴" : "▾"}
+            </button>
+            {productInfoOpen && (
+              <div className="product-sheet-info">
+                <p>{productView.product.description?.trim() || "Дэлгүүр энэ барааны дэлгэрэнгүй мэдээллийг оруулаагүй байна."}</p>
+                <dl>
+                  <dt>Ангилал</dt><dd>{productView.product.category}</dd>
+                  <dt>Дэлгүүр</dt><dd>{productView.storeName}</dd>
+                  {typeof productView.product.stockCount === "number" && (<><dt>Үлдэгдэл</dt><dd>{productView.product.stockCount} ш</dd></>)}
+                </dl>
+              </div>
+            )}
+            <button
+              className="product-sheet-add"
+              disabled={Number(productView.product.stockCount ?? 1) <= 0}
+              onClick={() => { addSelectedQuantityToCart(productView.product.id); setProductView(null); }}
+              type="button"
+            >
+              Сагсанд хийх
+            </button>
+          </div>
+        </div>,
+        document.body,
+      )}
     </main>
   );
 }

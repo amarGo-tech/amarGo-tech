@@ -793,6 +793,7 @@ export async function listCustomerStores(userId, input = {}) {
           priceMnt: variant?.priceMnt?.toString() ?? "0",
           weightGrams: variant?.weightGrams ?? 500,
           imageUrl: product.media[0]?.url ?? "",
+          description: product.description ?? "",
           ...(variant?.inventoryItems?.length
             ? { stockCount: variant.inventoryItems.reduce((sum, item) => sum + item.quantity, 0) }
             : {}),
