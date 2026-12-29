@@ -1096,7 +1096,7 @@ export async function markCourierArrivedAtDropoff(userId, assignmentId) {
   const assignment = await prisma.$transaction(async (transaction) => {
     const employee = await findEmployeeForAssignment(transaction, userId);
     const assignment = await transaction.deliveryAssignment.findFirst({
-      where: { id: assignmentId, employeeId: employee.id, status: { in: ["PICKED_UP", "IN_TRANSIT"] } },
+      where: { id: assignmentId, employeeId: employee.id, status: { in: ["PICKED_UP", "IN_TRANSIT", "ARRIVING_DROPOFF"] } },
       include: { order: { include: { customer: true } } },
     });
 
@@ -1128,8 +1128,7 @@ export async function markCourierArrivedAtDropoff(userId, assignmentId) {
   });
 
   const customerEmail = assignment.order?.customer?.email;
-  if (customerEmail) {
-    await sendMail({
+  const sent = Boolean(customerEmail) && await sendMail({
       to: customerEmail,
       subject: "DeliverHub хүргэлтийн баталгаажуулах код",
       text: [
@@ -1138,8 +1137,8 @@ export async function markCourierArrivedAtDropoff(userId, assignmentId) {
         "Хүргэлтийн ажилтан ирсэн үед энэ 6 оронтой кодыг ажилтанд амаар хэлж өгсөнөөр захиалга хүргэгдсэн гэж баталгаажина.",
         "Кодоо зөвхөн өөрийн хүргэлтийн ажилтандаа өгнө үү.",
       ].join("\n"),
-    });
-  }
+  });
+  if (!sent) throw createHttpError(502, "Хэрэглэгч рүү код илгээж чадсангүй. Дахин илгээнэ үү.");
 
   return assignment;
 }

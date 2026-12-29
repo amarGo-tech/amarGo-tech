@@ -842,6 +842,9 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                       <button onClick={() => postJobAction(job.id, "verify-dropoff", { otp: otpByJob[job.id] })} type="button">
                         {text.verifyDropoff}
                       </button>
+                      <button onClick={() => postJobAction(job.id, "arrive-dropoff")} type="button">
+                        {text.resendStoreOtp}
+                      </button>
                     </div>
                   )}
                   {job.state === "DELIVERED" && <div className="employee-delivered-note">{text.delivered}</div>}
