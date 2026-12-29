@@ -934,7 +934,7 @@ export async function rejectDeliveryAssignment(userId, assignmentId) {
   await prisma.$transaction(async (transaction) => {
     const assignment = await transaction.deliveryAssignment.findFirst({
       where: { id: assignmentId, status: "OFFERED", employeeId: employee.id },
-      select: { id: true, orderId: true },
+      select: { id: true, orderId: true, tenantId: true },
     });
 
     if (!assignment) return;
@@ -961,7 +961,7 @@ export async function rejectDeliveryAssignment(userId, assignmentId) {
     });
 
     if (!activeAssignment) {
-      await createNextCourierOffer(transaction, { tenantId: employee.tenantId, orderId: assignment.orderId });
+      await createNextCourierOffer(transaction, { tenantId: assignment.tenantId, orderId: assignment.orderId });
     }
   });
 

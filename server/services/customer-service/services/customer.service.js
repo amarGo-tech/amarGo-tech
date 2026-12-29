@@ -486,6 +486,51 @@ export async function updateCustomerProfile(userId, input = {}) {
   return { success: true, customer: publicCustomer(updated) };
 }
 
+const defaultPickup = { latitude: 47.9186, longitude: 106.9176 };
+
+// Decides which store receives the order. Products saved by a real store go to
+// that store at its saved price; the built-in market samples go to the demo store.
+async function resolveOrderTarget(items) {
+  const products = await prisma.product.findMany({
+    where: { id: { in: items.map((item) => String(item.id ?? "")) }, store: { slug: { not: demoStoreSlug } } },
+    include: {
+      store: { include: { branches: { take: 1 } } },
+      variants: { take: 1, include: { inventoryItems: true } },
+    },
+  });
+  if (!products.length) return { ...await ensureDemoStore(), lines: items };
+
+  const byId = new Map(products.map((product) => [product.id, product]));
+  const { store } = products[0];
+  if (items.some((item) => byId.get(String(item.id))?.storeId !== store.id)) {
+    throw createHttpError(400, "Нэг захиалгад зөвхөн нэг дэлгүүрийн бараа сонгоно уу.");
+  }
+
+  const lines = items.map((item) => {
+    const product = byId.get(String(item.id));
+    const variant = product.variants[0];
+    const stock = variant?.inventoryItems.reduce((sum, row) => sum + row.quantity, 0);
+    const wanted = items
+      .filter((other) => String(other.id) === product.id)
+      .reduce((sum, other) => sum + money(other.quantity), 0);
+    if (!store.isActive || !product.isActive || !variant || (variant.inventoryItems.length && stock < wanted)) {
+      throw createHttpError(409, `"${product.name}" барааны үлдэгдэл хүрэлцэхгүй байна.`, "CONFLICT");
+    }
+    return {
+      variantId: variant.id,
+      name: product.name,
+      quantity: money(item.quantity),
+      priceMnt: Number(variant.priceMnt),
+      weightGrams: variant.weightGrams ?? 500,
+    };
+  });
+
+  const branch = store.branches[0] ?? await prisma.branch.create({
+    data: { tenantId: store.tenantId, storeId: store.id, name: "Төв салбар", address: "Улаанбаатар хот" },
+  });
+  return { tenant: { id: store.tenantId }, store, branch, lines };
+}
+
 export async function createCustomerOrder(userId, input) {
   if (!userId) {
     throw createHttpError(401, "Захиалга хийхийн тулд нэвтэрнэ үү.", "UNAUTHENTICATED");
@@ -517,15 +562,18 @@ export async function createCustomerOrder(userId, input) {
     throw createHttpError(400, "Холбоо барих утасны дугаараа зөв оруулна уу.");
   }
 
-  const { tenant, store, branch, warehouse } = await ensureDemoStore();
-  const dropoff = {
-    latitude: Number(input.location?.latitude ?? branch.latitude),
-    longitude: Number(input.location?.longitude ?? branch.longitude),
+  const { tenant, store, branch, warehouse, lines } = await resolveOrderTarget(items);
+  const pickup = {
+    latitude: Number(branch.latitude ?? defaultPickup.latitude),
+    longitude: Number(branch.longitude ?? defaultPickup.longitude),
   };
-  const pickup = { latitude: Number(branch.latitude), longitude: Number(branch.longitude) };
+  const dropoff = {
+    latitude: Number(input.location?.latitude ?? pickup.latitude),
+    longitude: Number(input.location?.longitude ?? pickup.longitude),
+  };
   const distanceKmValue = distanceKm(pickup, dropoff);
-  const subtotalMnt = items.reduce((sum, item) => sum + money(item.priceMnt) * money(item.quantity), 0);
-  const weightKg = Math.round(items.reduce((sum, item) => sum + money(item.weightGrams ?? 500) * money(item.quantity), 0) / 100) / 10;
+  const subtotalMnt = lines.reduce((sum, item) => sum + money(item.priceMnt) * money(item.quantity), 0);
+  const weightKg = Math.round(lines.reduce((sum, item) => sum + money(item.weightGrams ?? 500) * money(item.quantity), 0) / 100) / 10;
   const quote = quoteDelivery({ distanceKmValue, weightKg, deliveryType: input.deliveryType });
   const serviceFeeMnt = 500;
   const totalMnt = subtotalMnt + quote.deliveryFeeMnt + serviceFeeMnt;
@@ -566,12 +614,12 @@ export async function createCustomerOrder(userId, input) {
       },
     });
 
-    for (const item of items) {
-      const variant = await ensureVariant(tx, { tenantId: tenant.id, storeId: store.id, warehouseId: warehouse.id, item });
+    for (const item of lines) {
+      const variantId = item.variantId ?? (await ensureVariant(tx, { tenantId: tenant.id, storeId: store.id, warehouseId: warehouse.id, item })).id;
       await tx.orderItem.create({
         data: {
           orderId: createdOrder.id,
-          variantId: variant.id,
+          variantId,
           productName: String(item.name),
           quantity: money(item.quantity),
           unitPriceMnt: BigInt(money(item.priceMnt)),
