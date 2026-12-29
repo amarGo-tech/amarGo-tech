@@ -138,3 +138,82 @@ export async function fetchDeliveryAddress(
   if (!response.ok) throw new Error("Хаяг татахад алдаа гарлаа.");
   return addressSuggestion(await response.json(), point);
 }
+
+type NearbyElement = {
+  tags?: Record<string, string | undefined>;
+  lat?: number;
+  lon?: number;
+  center?: { lat: number; lon: number };
+  geometry?: Array<{ lat: number; lon: number }>;
+};
+
+function metersBetween(location: DeliveryLocation, lat: number, lon: number) {
+  const x = (lon - location.longitude) * Math.cos(location.latitude * Math.PI / 180);
+  return Math.hypot(x, lat - location.latitude) * 111_320;
+}
+
+// How far (m) a landmark of this kind may be beaten by a less recognisable one.
+function landmarkPenalty(tags: Record<string, string | undefined>) {
+  if (/^(school|kindergarten|university|college|hospital|marketplace)$/.test(tags.amenity ?? "")) return 0;
+  if (tags.highway === "bus_stop" || /^(bank|fuel|clinic)$/.test(tags.amenity ?? "")) return 40;
+  if (tags.shop === "mall" || tags.shop === "supermarket") return 80;
+  return 120;
+}
+
+const genericName = /^(хүнсний дэлгүүр|хүнсний мухлаг|эмийн сан|мини маркет|mini market|дэлгүүр)$/i;
+
+// Street, building number and the best known landmark around a GPS fix.
+export function nearbyDetails(elements: NearbyElement[], location: DeliveryLocation) {
+  let street: { name: string; meters: number } | undefined;
+  let house: { name: string; meters: number } | undefined;
+  let landmark: { name: string; score: number } | undefined;
+  for (const element of elements) {
+    const tags = element.tags ?? {};
+    if (element.geometry) {
+      const meters = Math.min(...element.geometry.map((node) => metersBetween(location, node.lat, node.lon)));
+      if (tags.name && meters <= 120 && (!street || meters < street.meters)) street = { name: tags.name, meters };
+      continue;
+    }
+    const lat = element.lat ?? element.center?.lat;
+    const lon = element.lon ?? element.center?.lon;
+    if (lat === undefined || lon === undefined) continue;
+    const meters = metersBetween(location, lat, lon);
+    const number = tags["addr:housenumber"];
+    if (number && meters <= 60 && (!house || meters < house.meters)) {
+      house = { name: /байр|тоот/i.test(number) ? number : `${number}-р байр`, meters };
+    }
+    const name = tags.name?.trim();
+    if (!name || genericName.test(name) || tags.landuse) continue;
+    const score = meters + landmarkPenalty(tags);
+    if (!landmark || score < landmark.score) landmark = { name, score };
+  }
+  return { street: street?.name, house: house?.name, landmark: landmark?.name };
+}
+
+async function fetchNearbyElements(point: DeliveryLocation, signal: AbortSignal, fetchImpl: typeof fetch) {
+  const around = (meters: number) => `(around:${meters},${point.latitude},${point.longitude})`;
+  const query = `[out:json][timeout:8];way${around(120)}[highway][name];out tags geom;(`
+    + `nwr${around(300)}[name][amenity~"^(school|kindergarten|university|college|hospital|clinic|bank|pharmacy|fuel|marketplace)$"];`
+    + `nwr${around(250)}[name][shop];nwr${around(250)}[highway=bus_stop][name];nwr${around(60)}["addr:housenumber"];`
+    + `);out tags center 120;`;
+  const response = await fetchImpl("https://overpass-api.de/api/interpreter", {
+    method: "POST", body: new URLSearchParams({ data: query }), signal,
+  });
+  if (!response.ok) throw new Error("Ойр орчмын мэдээлэл татаж чадсангүй.");
+  return ((await response.json()) as { elements?: NearbyElement[] }).elements ?? [];
+}
+
+// The most complete address text we can offer: district from the geocoder, plus
+// whatever is mapped around the point. Either service may fail on its own.
+export async function fetchDetailedAddress(point: DeliveryLocation, signal: AbortSignal, fetchImpl: typeof fetch = fetch) {
+  const precise = point.accuracy === undefined || point.accuracy <= 100;
+  const [base, around] = await Promise.allSettled([
+    fetchDeliveryAddress(point, signal, fetchImpl),
+    precise ? fetchNearbyElements(point, signal, fetchImpl) : Promise.resolve([]),
+  ]);
+  const area = base.status === "fulfilled" ? base.value?.label ?? "" : "";
+  const near = nearbyDetails(around.status === "fulfilled" ? around.value : [], point);
+  const street = near.street && !area.includes(near.street) ? near.street : undefined;
+  const landmark = near.landmark ? `${near.landmark} орчим` : undefined;
+  return [near.house, street, landmark, area].filter(Boolean).join(", ");
+}

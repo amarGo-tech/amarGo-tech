@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createCameraSession } from "../src/shared/cameraSession.ts";
-import { addressSuggestion, preciseLocation, validCoordinates, watchAccurateLocation, fetchDeliveryAddress, reverseAddressText } from "../src/shared/deliveryLocation.ts";
+import { addressSuggestion, preciseLocation, validCoordinates, watchAccurateLocation, fetchDeliveryAddress, reverseAddressText, nearbyDetails, fetchDetailedAddress } from "../src/shared/deliveryLocation.ts";
 
 test("full reverse-geocoded addresses are kept even without a road field", () => {
   assert.equal(reverseAddressText({
@@ -221,4 +221,23 @@ test("a coarse fix fills the district but not a street", () => {
   const address = { road: "Тестийн гудамж", city_district: "Баянзүрх дүүрэг", city: "Улаанбаатар" };
   assert.equal(addressSuggestion({ lat: "47.92", lon: "106.92", address }, { latitude: 47.92, longitude: 106.92, accuracy: 900 }).label,
     "Баянзүрх дүүрэг, Улаанбаатар");
+});
+
+test("the nearest street, building number and best known landmark are picked", () => {
+  const here = { latitude: 47.92, longitude: 106.92 };
+  assert.deepEqual(nearbyDetails([
+    { tags: { highway: "residential", name: "Тестийн гудамж" }, geometry: [{ lat: 47.9201, lon: 106.92 }] },
+    { tags: { "addr:housenumber": "12" }, center: { lat: 47.92005, lon: 106.92 } },
+    { tags: { shop: "supermarket", name: "Хүнсний дэлгүүр" }, lat: 47.92, lon: 106.92 },
+    { tags: { shop: "supermarket", name: "Ойрын маркет" }, lat: 47.9203, lon: 106.92 },
+    { tags: { amenity: "school", name: "55-р сургууль" }, lat: 47.9208, lon: 106.92 },
+  ], here), { street: "Тестийн гудамж", house: "12-р байр", landmark: "55-р сургууль" });
+});
+
+test("the district still fills the address when the nearby lookup fails", async () => {
+  const text = await fetchDetailedAddress({ latitude: 47.92, longitude: 106.92, accuracy: 9 }, new AbortController().signal,
+    async (url) => String(url).includes("overpass")
+      ? new Response("busy", { status: 429 })
+      : new Response(JSON.stringify({ lat: "47.92", lon: "106.92", address: { city_district: "Баянзүрх дүүрэг", city: "Улаанбаатар" } })));
+  assert.equal(text, "Баянзүрх дүүрэг, Улаанбаатар");
 });

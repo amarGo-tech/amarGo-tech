@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { useRef } from "react";
 import { createCameraSession } from "../../shared/cameraSession";
-import { fetchDeliveryAddress, watchAccurateLocation } from "../../shared/deliveryLocation";
+import { fetchDetailedAddress, watchAccurateLocation } from "../../shared/deliveryLocation";
 
 import { BrandLogo } from "../../components/BrandLogo";
 import { InteractiveRouteMap, type RouteMapLine, type RouteMapMarker } from "../../components/InteractiveRouteMap";
@@ -1866,7 +1866,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     setAddressLookupLoading(true);
     let found = "";
     try {
-      found = (await fetchDeliveryAddress(point, controller.signal))?.label ?? "";
+      found = await fetchDetailedAddress(point, controller.signal);
     } catch {
       found = "";
     } finally {
