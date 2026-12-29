@@ -9,7 +9,7 @@ import {
   validateStrongPassword,
   verifyPassword,
 } from "@deliverhub/server-platform/auth/credentials";
-import { prisma } from "@deliverhub/server-platform/database/prisma";
+import { prisma, readPrisma } from "@deliverhub/server-platform/database/prisma";
 import { sendMail } from "@deliverhub/server-platform/email/smtp-mailer";
 import { signJwt } from "@deliverhub/server-platform/http/jwt";
 import { otpMatches } from "@deliverhub/server-platform/security/otp";
@@ -744,8 +744,8 @@ export async function listCustomerStores(userId, input = {}) {
   };
 
   const [total, stores] = await Promise.all([
-    prisma.store.count({ where }),
-    prisma.store.findMany({
+    readPrisma.store.count({ where }),
+    readPrisma.store.findMany({
       where,
       skip: (page - 1) * pageSize,
       take: pageSize,

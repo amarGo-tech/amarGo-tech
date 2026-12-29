@@ -3,9 +3,9 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 
 let prismaClient;
+let replicaClient;
 
-function createPrismaClient() {
-  const connectionString = process.env.DATABASE_URL;
+function createPrismaClient(connectionString = process.env.DATABASE_URL) {
 
   if (!connectionString) {
     throw new Error("DATABASE_URL is required before running database queries");
@@ -26,10 +26,17 @@ export function getPrisma() {
   return prismaClient;
 }
 
+// Reads that may lag a few seconds behind go to DATABASE_REPLICA_URL when it is
+// set, and to the primary database otherwise.
+export function getReadPrisma() {
+  const replicaUrl = process.env.DATABASE_REPLICA_URL?.trim();
+  if (!replicaUrl) return getPrisma();
+  replicaClient ??= createPrismaClient(replicaUrl);
+  return replicaClient;
+}
+
 export async function disconnectPrisma() {
-  if (prismaClient) {
-    await prismaClient.$disconnect();
-  }
+  await Promise.all([prismaClient?.$disconnect(), replicaClient?.$disconnect()]);
 }
 
 export const prisma = new Proxy(
@@ -40,3 +47,5 @@ export const prisma = new Proxy(
     },
   },
 );
+
+export const readPrisma = new Proxy({}, { get: (_target, property) => getReadPrisma()[property] });
