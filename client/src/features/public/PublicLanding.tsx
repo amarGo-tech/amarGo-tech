@@ -943,7 +943,7 @@ function Reveal({ className = "", delayMs = 0, children }: { className?: string;
         setVisible(true);
         observer.disconnect();
       }
-    }, { threshold: 0.15, rootMargin: "0px 0px -60px 0px" });
+    }, { threshold: 0, rootMargin: "0px 0px -60px 0px" });
 
     observer.observe(node);
     return () => observer.disconnect();
@@ -3117,7 +3117,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                       <button className="landing-checkout-submit" onClick={qpayPayment ? checkQpayPaymentStatus : checkoutOrder} type="button" disabled={checkoutSubmitting}>
                         <span>{checkoutSubmitting ? "Шалгаж байна..." : qpayPayment ? "Төлбөр шалгах" : "Төлбөр төлөх"}</span>
                       </button>
-                      <button className="landing-checkout-cancel" onClick={() => setCart({})} type="button">Буцах</button>
+                      <button className="landing-checkout-cancel" onClick={() => setCartOpen(false)} type="button">Буцах</button>
                     </footer>
                   </div>
 

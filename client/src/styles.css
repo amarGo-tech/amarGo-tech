@@ -24903,3 +24903,51 @@ h2 {
 .landing-auth-modal input.masked-input {
   -webkit-text-security: disc;
 }
+
+/* Compact market and checkout on phones. */
+@media (max-width: 900px) {
+  .nomad-scroll-page .market-page { gap: 8px; padding: 8px; }
+  .nomad-scroll-page .market-page .market-layout, .nomad-scroll-page .market-page .market-products, .nomad-scroll-page .market-page .market-sidebar { gap: 8px; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; }
+  .nomad-scroll-page .market-page .market-sidebar, .nomad-scroll-page .market-page .market-filtered-store-section, .nomad-scroll-page .market-page .market-store-feed, .nomad-scroll-page .market-page .market-store-section { padding: 6px; border-radius: 12px; }
+
+  /* Every category is visible as a small chip. */
+  .nomad-scroll-page .market-page .landing-store-filters { display: flex !important; flex-direction: row !important; flex-wrap: wrap !important; gap: 6px !important; height: auto !important; max-height: none !important; overflow: visible !important; padding: 0 !important; }
+  .nomad-scroll-page .market-page .landing-store-filters button { flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; height: 32px !important; min-height: 32px !important; padding: 0 12px !important; border-radius: 999px !important; font-size: 12px !important; text-align: center; }
+  .nomad-scroll-page .market-page .landing-store-filters button::before { display: none !important; }
+
+  /* Stores are one swipeable row instead of a long list. */
+  .nomad-scroll-page .market-page .market-store-search { min-height: 40px; margin: 0; }
+  .nomad-scroll-page .market-page .landing-store-cards { display: flex !important; flex-direction: row !important; gap: 8px !important; height: auto !important; max-height: none !important; overflow-x: auto !important; overflow-y: hidden !important; scroll-snap-type: x proximity; padding: 2px !important; }
+  .nomad-scroll-page .market-page .landing-store-cards > button { display: flex !important; flex: 0 0 170px; align-items: center; gap: 8px; width: 170px !important; min-height: 52px !important; padding: 6px 8px !important; scroll-snap-align: start; text-align: left; }
+  .nomad-scroll-page .market-page .landing-store-cards .landing-store-logo, .nomad-scroll-page .market-page .market-store-section header .landing-store-logo { flex: 0 0 34px; width: 34px; height: 34px; }
+  .nomad-scroll-page .market-page .landing-store-card-copy { min-width: 0; }
+  .nomad-scroll-page .market-page .landing-store-card-copy strong, .nomad-scroll-page .market-page .landing-store-card-copy small { display: block; overflow: hidden; font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+
+  /* Two small product cards per row. */
+  .nomad-scroll-page .market-page .landing-product-grid { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
+  .nomad-scroll-page .market-page .landing-product-grid article { display: flex !important; flex-direction: column; gap: 4px !important; height: auto !important; min-height: 0 !important; padding: 0 0 8px !important; border-radius: 12px !important; overflow: hidden; }
+  .nomad-scroll-page .market-page .landing-product-grid article > img { width: 100% !important; height: 100px !important; min-height: 0 !important; margin: 0 !important; object-fit: contain; background: white; }
+  .nomad-scroll-page .market-page .landing-product-grid article > span { display: none !important; }
+  .nomad-scroll-page .market-page .landing-product-grid h3, .nomad-scroll-page .market-page .landing-product-grid article > strong, .nomad-scroll-page .market-page .landing-product-grid em { margin: 0 !important; padding: 0 8px !important; }
+  .nomad-scroll-page .market-page .landing-product-grid h3 { overflow: hidden; font-size: 12px !important; line-height: 1.3 !important; white-space: nowrap; text-overflow: ellipsis; }
+  .nomad-scroll-page .market-page .landing-product-grid article > strong { font-size: 13px !important; }
+  .nomad-scroll-page .market-page .landing-product-grid em { font-size: 10px !important; }
+  .nomad-scroll-page .market-page .landing-product-grid .landing-product-actions { display: grid; grid-template-columns: 1fr !important; gap: 5px !important; margin: 0 !important; padding: 0 6px !important; }
+  .nomad-scroll-page .market-page .landing-product-stepper { justify-self: center; min-height: 0; padding: 2px !important; }
+  .nomad-scroll-page .market-page .landing-product-grid .landing-product-qty { width: 28px !important; height: 28px !important; min-height: 28px !important; }
+  .nomad-scroll-page .market-page .landing-product-grid .landing-product-add { width: 100%; height: 30px !important; min-height: 30px !important; padding: 0 4px !important; font-size: 11px !important; }
+  .nomad-scroll-page .market-page .landing-product-grid .landing-product-wish { width: 28px !important; height: 28px !important; min-height: 28px !important; }
+
+  /* Checkout: no sideways overflow, and the two buttons sit side by side. */
+  .nomad-scroll-page .landing-cart-popover { overflow-x: hidden; }
+  .nomad-scroll-page .landing-cart-popover * { min-width: 0; }
+  /* iOS zooms the page into any field whose text is smaller than 16px. */
+  .nomad-scroll-page input, .nomad-scroll-page select, .nomad-scroll-page textarea { font-size: 16px !important; }
+  .nomad-scroll-page .landing-cart-popover .landing-checkout-form-footer { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+  .nomad-scroll-page .landing-cart-popover .landing-checkout-form-footer button { position: static !important; grid-row: 1 !important; width: 100% !important; height: 48px !important; min-height: 48px !important; margin: 0 !important; padding: 0 8px !important; transform: none !important; font-size: 14px !important; }
+  .nomad-scroll-page .landing-cart-popover .landing-checkout-cancel { grid-column: 1 !important; border: 1px solid #cbd5e1; border-radius: 10px; background: white; color: #111827; }
+  .nomad-scroll-page .landing-cart-popover .landing-checkout-submit { grid-column: 2 !important; }
+}
+@media (min-width: 561px) and (max-width: 900px) {
+  .nomad-scroll-page .market-page .landing-product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
