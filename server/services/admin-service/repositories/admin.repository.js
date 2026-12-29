@@ -19,8 +19,15 @@ function slugify(value) {
   );
 }
 
+// Month boundaries follow Ulaanbaatar time (UTC+8).
+function startOfMonth(now = new Date()) {
+  const offsetMs = 8 * 60 * 60 * 1000;
+  const local = new Date(now.getTime() + offsetMs);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - offsetMs);
+}
+
 export async function getAdminDashboardStats() {
-  const [activeDeliveries, pendingPickups, tenants, creditedLedger] = await Promise.all([
+  const [activeDeliveries, pendingPickups, tenants, creditedLedger, paidSubscriptions] = await Promise.all([
     prisma.deliveryAssignment.count({
       where: { status: { in: ["ACCEPTED", "PICKUP_VERIFICATION", "PICKED_UP", "IN_TRANSIT"] } },
     }),
@@ -32,13 +39,23 @@ export async function getAdminDashboardStats() {
       where: { type: "CREDIT" },
       _sum: { amountMnt: true },
     }),
+    // Admin grants use a free plan, so a priced plan means a QPay payment.
+    prisma.subscription.findMany({
+      where: { plan: { monthlyPriceMnt: { gt: 0 } } },
+      select: { createdAt: true, plan: { select: { monthlyPriceMnt: true } } },
+    }),
   ]);
+  const monthStart = startOfMonth();
+  const total = (rows) => rows.reduce((sum, row) => sum + row.plan.monthlyPriceMnt, 0n);
 
   return {
     activeDeliveries,
     pendingPickups,
     tenants,
     creditedRevenueMnt: creditedLedger._sum.amountMnt ?? 0n,
+    subscriptionRevenueMnt: total(paidSubscriptions),
+    subscriptionMonthMnt: total(paidSubscriptions.filter((row) => row.createdAt >= monthStart)),
+    subscriptionPayments: paidSubscriptions.length,
   };
 }
 
@@ -128,6 +145,15 @@ export async function listPlatformEmployees({ limit = 300 } = {}) {
 }
 
 // ---------------------------------------------------------------- stores CRUD
+
+// Free access given by an admin. It is not a payment and adds no revenue.
+async function ensureGrantPlan(tx) {
+  return tx.subscriptionPlan.upsert({
+    where: { code: "store-admin-grant" },
+    update: {},
+    create: { code: "store-admin-grant", name: "Админ эрх", monthlyPriceMnt: 0n, features: {} },
+  });
+}
 
 async function ensureStorePlan(tx = prisma) {
   const existing = await tx.subscriptionPlan.findUnique({ where: { code: storePlanCode } });
@@ -258,10 +284,9 @@ export async function activateAllStoreSubscriptions({ days, months } = {}) {
 
   let activated = 0;
   await prisma.$transaction(async (tx) => {
-    const plan = await ensureStorePlan(tx);
+    const plan = await ensureGrantPlan(tx);
     for (const tenant of tenants) {
       await tx.tenant.update({ where: { id: tenant.id }, data: { status: "ACTIVE" } });
-      await tx.subscription.deleteMany({ where: { tenantId: tenant.id } });
       await tx.subscription.create({
         data: { tenantId: tenant.id, planId: plan.id, status: "ACTIVE", startsAt: now, endsAt },
       });
@@ -278,7 +303,7 @@ export async function extendPlatformStoreSubscription(storeId, months = 1) {
   if (!store) throw httpError(404, "Дэлгүүр олдсонгүй.", "NOT_FOUND");
 
   return prisma.$transaction(async (tx) => {
-    const plan = await ensureStorePlan(tx);
+    const plan = await ensureGrantPlan(tx);
     const current = await tx.subscription.findFirst({
       where: { tenantId: store.tenantId },
       orderBy: { createdAt: "desc" },

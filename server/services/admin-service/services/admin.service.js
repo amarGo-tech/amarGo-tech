@@ -21,13 +21,16 @@ const emptyStats = {
   pendingPickups: 0,
   tenants: 0,
   creditedRevenueMnt: 0n,
+  subscriptionRevenueMnt: 0n,
+  subscriptionMonthMnt: 0n,
+  subscriptionPayments: 0,
 };
 
 function subscriptionView(tenant) {
   const sub = tenant?.subscriptions?.[0] ?? null;
   const now = new Date();
   const endsAt = sub?.endsAt ? new Date(sub.endsAt) : null;
-  const active = tenant?.status === "ACTIVE" || (sub?.status === "ACTIVE" && (!endsAt || endsAt > now));
+  const active = sub ? sub.status === "ACTIVE" && (!endsAt || endsAt > now) : tenant?.status === "ACTIVE";
   const daysLeft = endsAt ? Math.max(0, Math.ceil((endsAt.getTime() - now.getTime()) / 86_400_000)) : null;
 
   return {
@@ -116,6 +119,9 @@ async function loadAdminDashboard() {
       { label: "Pending pickups", value: String(stats.pendingPickups), note: "queue" },
       { label: "Tenant", value: String(stats.tenants), note: "total" },
       { label: "Revenue", value: stats.creditedRevenueMnt.toString(), note: "MNT" },
+      { label: "Subscription revenue", value: stats.subscriptionRevenueMnt.toString(), note: "MNT" },
+      { label: "Subscription month", value: stats.subscriptionMonthMnt.toString(), note: "MNT" },
+      { label: "Subscription payments", value: String(stats.subscriptionPayments), note: "total" },
       { label: "Paid stores", value: `${paidStores}/${storeRows.length}`, note: "subscription" },
     ],
     verificationQueue: queue.map((item) => ({

@@ -539,7 +539,7 @@ function formatDate(value?: string | null) {
 }
 
 export function AdminPage({ user, onLogout, onUserChange }: AdminPageProps) {
-  const dashboard = useRealtimeResource<AdminDashboard>("/dashboard", ["admin.dashboard.refresh"]);
+  const dashboard = useRealtimeResource<AdminDashboard>("/dashboard", ["admin.dashboard.refresh"], 15000);
   const [activeSection, setActiveSection] = useState<SectionKey>(() => routeFromHash());
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => (localStorage.getItem("deliverhub-admin-theme") === "light" ? "light" : "night"));
   const [dispatchFilter, setDispatchFilter] = useState<"all" | "urgent" | "overdue">("all");
@@ -741,6 +741,24 @@ export function AdminPage({ user, onLogout, onUserChange }: AdminPageProps) {
             <span>{text.totalSales}</span>
             <strong>{activeDeliveries}</strong>
             <em>{data.verificationQueue.length} хүлээгдэж байна</em>
+          </article>
+        </div>
+
+        <div className="dashboard-stats" aria-label="Дэлгүүрийн эрхийн төлбөр">
+          <article className="platform-kpi">
+            <span>Эрхийн нийт орлого</span>
+            <strong>{metricNumber(metrics, "Subscription revenue").toLocaleString("mn-MN")} MNT</strong>
+            <em>{metricNumber(metrics, "Subscription payments")} төлбөр</em>
+          </article>
+          <article className="platform-kpi">
+            <span>Энэ сарын эрхийн орлого</span>
+            <strong>{metricNumber(metrics, "Subscription month").toLocaleString("mn-MN")} MNT</strong>
+            <em>QPay-ээр төлсөн</em>
+          </article>
+          <article className="platform-kpi">
+            <span>Эрх идэвхтэй дэлгүүр</span>
+            <strong>{metricValue(metrics, "Paid stores", "0/0")}</strong>
+            <em>одоогийн байдлаар</em>
           </article>
         </div>
 
