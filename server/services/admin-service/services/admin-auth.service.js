@@ -113,6 +113,11 @@ export async function registerFirstPlatformAdmin({ fullName, username, password 
     throw createHttpError(409, "Админ бүртгэл аль хэдийн үүссэн байна. Нэвтэрнэ үү.", "CONFLICT");
   }
 
+  // users.email is unique across customers, stores and admins.
+  if (await prisma.user.findUnique({ where: { email } })) {
+    throw createHttpError(409, "Энэ Gmail өөр бүртгэлд ашиглагдсан байна. Өөр Gmail оруулна уу.", "CONFLICT");
+  }
+
   const role = await findPlatformAdminRole();
   const user = await prisma.user.create({
     data: {
