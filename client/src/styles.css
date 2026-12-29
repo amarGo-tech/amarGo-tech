@@ -25148,3 +25148,42 @@ h2 {
   padding: 0;
   border-radius: 8px;
 }
+
+/* Bank apps: large tiles, each one opens the app with the invoice. */
+.landing-qpay-popup .landing-qpay-popup-card .landing-qpay-apps {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.landing-qpay-popup .landing-qpay-popup-card .landing-qpay-apps a {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  height: auto !important;
+  min-height: 112px !important;
+  padding: 14px 6px 10px !important;
+  border-radius: 14px;
+  text-align: center;
+}
+
+.landing-qpay-popup .landing-qpay-popup-card .landing-qpay-apps img {
+  width: 56px !important;
+  height: 56px !important;
+  border-radius: 14px;
+  object-fit: contain;
+}
+
+.landing-qpay-popup .landing-qpay-popup-card .landing-qpay-apps span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal !important;
+  font-size: 12px;
+  line-height: 1.25;
+}

@@ -1012,7 +1012,6 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     }
   });
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("qpay");
-  const [selectedQpayBank, setSelectedQpayBank] = useState<QpayBankId>("khanbank");
   const [qpayAppsOpen, setQpayAppsOpen] = useState(false);
   const [stores, setStores] = useState<StoreDirectoryItem[]>([]);
   const [storeSearch, setStoreSearch] = useState("");
@@ -1475,8 +1474,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const etaMinutes = Math.max(12, Math.round((km / activeDelivery.speedKmh) * 60 + 10));
   const qpayMerchantName = selectedItems[0]?.storeName ?? selectedStore?.name ?? "DeliverHub market";
   const qpayQrSrc = qpayQrImageSource(qpayPayment?.qrImage);
-  const selectedQpayBankOption = qpayBankOptions.find((bank) => bank.id === selectedQpayBank) ?? qpayBankOptions[0];
-  const qpaySelectedBankLink = qpayPayment ? qpayBankLinkFor(qpayPayment.urls, selectedQpayBankOption) : undefined;
+  const qpaySelectedBankLink = qpayPayment ? qpayBankLinkFor(qpayPayment.urls, qpayBankOptions[0]) : undefined;
   const qpayBankLinks = (qpayPayment?.urls ?? []).filter((url) => Boolean(url.link));
   const qpayVisibleBankLinks = [
     ...(qpaySelectedBankLink ? [qpaySelectedBankLink] : []),
@@ -3129,32 +3127,10 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                                 </span>
                                 <button onClick={() => setQpayAppsOpen(false)} type="button" aria-label="Хаах">×</button>
                               </header>
-                              <div className="landing-qpay-bank-picker" aria-label="Төлөх банк">
-                                {qpayBankOptions.map((bank) => (
-                                  <button
-                                    className={selectedQpayBank === bank.id ? "active" : ""}
-                                    key={bank.id}
-                                    onClick={() => setSelectedQpayBank(bank.id)}
-                                    type="button"
-                                  >
-                                    <span>
-                                      <img
-                                        alt=""
-                                        onError={(event) => {
-                                          event.currentTarget.style.display = "none";
-                                        }}
-                                        src={bank.logoUrl}
-                                      />
-                                      <b>{bank.mark}</b>
-                                    </span>
-                                    <strong>{bank.label}</strong>
-                                  </button>
-                                ))}
-                              </div>
                               {qpayPayment ? (
                                 <div className="landing-qpay-apps" aria-label="QPay банкны апп">
                                   {qpayPopupBankLinks.map((url) => (
-                                    <a href={url.link} key={`${url.name ?? url.description}-${url.link}`} rel="noreferrer" target="_blank">
+                                    <a href={url.link} key={`${url.name ?? url.description}-${url.link}`} rel="noreferrer" target={/^https?:/i.test(url.link ?? "") ? "_blank" : undefined}>
                                       {url.logo ? <img alt="" src={url.logo} /> : null}
                                       <span>{url.name || url.description || "Банкны app"}</span>
                                     </a>
