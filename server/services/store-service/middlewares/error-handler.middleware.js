@@ -27,6 +27,8 @@ function defaultMessageFromCode(code, statusCode) {
 }
 
 function messageFromError(error, code, statusCode, isOperational) {
+  // QPay messages are written for the user and contain no secrets.
+  if (String(code).startsWith("QPAY_")) return error.message;
   if (!isOperational) return defaultMessageFromCode(code, statusCode);
   return /[\u0400-\u04FF]/.test(error.message ?? "") ? error.message : defaultMessageFromCode(code, statusCode);
 }

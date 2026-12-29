@@ -712,8 +712,10 @@ export async function createStoreSubscriptionInvoice(tenantId) {
   }
 
   if (!isQpayConfigured()) {
-    const error = new Error("QPay тохиргоо дутуу байна. Store service env-ээ шалгана уу.");
-    error.statusCode = 500;
+    const missing = ["QPAY_CLIENT_ID", "QPAY_CLIENT_SECRET", "QPAY_INVOICE_CODE", "QPAY_CALLBACK_URL"]
+      .filter((name) => !process.env[name]?.trim());
+    const error = new Error(`QPay тохиргоо дутуу байна: ${missing.join(", ")}. Store service-ийн env-д нэмнэ үү.`);
+    error.statusCode = 503;
     error.code = "QPAY_NOT_CONFIGURED";
     throw error;
   }
