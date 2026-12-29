@@ -2711,7 +2711,6 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
           <button className="landing-drawer-close" onClick={() => setDrawerOpen(false)} type="button" aria-label="Цэс хаах">×</button>
           <button className={section === "courier" ? "active" : ""} onClick={() => { setDrawerOpen(false); openCourier(); }} type="button">Хүргэлтийн ажилтан</button>
           <button className={section === "partner" ? "active" : ""} onClick={() => { setDrawerOpen(false); openPartner(); }} type="button">Бизнесийн түншлэл</button>
-          <a href={`${storePortalUrl}/?mode=register`}>Дэлгүүрийн бүртгэл</a>
           <button className={section === "contact" ? "active" : ""} onClick={() => { setDrawerOpen(false); openContact(); }} type="button">Холбоо барих</button>
         </aside>
       </div>
