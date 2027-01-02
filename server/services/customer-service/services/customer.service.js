@@ -14,8 +14,9 @@ import { sendMail } from "@deliverhub/server-platform/email/smtp-mailer";
 import { signJwt } from "@deliverhub/server-platform/http/jwt";
 import { otpMatches } from "@deliverhub/server-platform/security/otp";
 import { createNotificationFromEvent } from "@deliverhub/server-platform/notifications/notification-center";
+import { orderRatings, saveCourierRating } from "@deliverhub/server-platform/ratings/courier-ratings";
 import { customerEventBus } from "../messaging.js";
-import { findCustomerOrderHistory, findCustomerWithLatestOrder } from "../repositories/customer.repository.js";
+import { findCustomerOrderHistory, findCustomerWithLatestOrder, findDeliveredOrder } from "../repositories/customer.repository.js";
 import { formatTrackingTime, maskPhone } from "../utils/customer-formatting.js";
 import { checkQpayInvoice, createQpayInvoice, isQpayConfigured } from "./qpay.service.js";
 
@@ -973,9 +974,11 @@ export async function getCurrentCustomerTracking(userId) {
 
 export async function listCustomerOrderHistory(userId, { limit = 10 } = {}) {
   const customer = await findCustomerOrderHistory(userId, { limit: Math.min(20, Math.max(1, Number(limit) || 10)) });
+  const orders = customer?.orders ?? [];
+  const ratings = await orderRatings(prisma, orders.map((order) => order.id));
 
   return {
-    items: (customer?.orders ?? []).map((order) => {
+    items: orders.map((order) => {
       const latestHistory = order.statusHistory[order.statusHistory.length - 1];
 
       return {
@@ -987,6 +990,8 @@ export async function listCustomerOrderHistory(userId, { limit = 10 } = {}) {
         createdAt: order.createdAt.toISOString(),
         updatedAt: latestHistory?.createdAt?.toISOString() ?? order.updatedAt.toISOString(),
         statusNote: latestHistory?.note ?? "Захиалгын явц шинэчлэгдэж байна",
+        canRate: order.deliveryAssignments.length > 0,
+        rating: ratings.get(order.id) ?? null,
         items: order.items.map((item) => ({
           label: `${item.productName} x${item.quantity}`,
           amountMnt: item.totalMnt.toString(),
@@ -994,6 +999,21 @@ export async function listCustomerOrderHistory(userId, { limit = 10 } = {}) {
       };
     }),
   };
+}
+
+export async function rateDelivery(userId, orderId, input = {}) {
+  if (!userId) throw createHttpError(401, "Үнэлгээ өгөхийн тулд нэвтэрнэ үү.", "UNAUTHENTICATED");
+  const score = Number(input.score);
+  if (!Number.isInteger(score) || score < 1 || score > 5) throw createHttpError(400, "1-5 од сонгоно уу.");
+  const comment = String(input.comment ?? "").trim().slice(0, 200);
+
+  const order = await findDeliveredOrder(userId, orderId);
+  if (!order) throw createHttpError(404, "Захиалга олдсонгүй.", "NOT_FOUND");
+  const employeeId = order.deliveryAssignments[0]?.employeeId;
+  if (!employeeId) throw createHttpError(409, "Захиалгаа хүлээж авсны дараа үнэлгээ өгнө үү.", "CONFLICT");
+
+  await prisma.$transaction((tx) => saveCourierRating(tx, { order, employeeId, userId, score, comment }));
+  return { rating: { score, comment } };
 }
 
 // The code of the latest courier arrival, while the order still waits for it.

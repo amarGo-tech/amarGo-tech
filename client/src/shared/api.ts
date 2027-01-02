@@ -1,4 +1,5 @@
 import { apiErrorMessage } from "./errors";
+import { gatewayFetch } from "./gatewayFetch";
 import { RateLimitError } from "./resourceRefresh";
 
 const roleApiModes = ["admin", "store", "courier", "customer"];
@@ -78,7 +79,7 @@ async function requestJson<T>(path: string, options: RequestInit = {}): Promise<
   let response: Response;
 
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    response = await gatewayFetch(`${API_BASE_URL}${path}`, {
       ...options,
       credentials: "include",
       headers: {

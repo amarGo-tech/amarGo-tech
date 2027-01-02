@@ -1,4 +1,5 @@
 import { prisma } from "@deliverhub/server-platform/database/prisma";
+import { busyCourierWhere } from "@deliverhub/server-platform/dispatch/open-assignments";
 
 const busyAssignmentStatuses = [
   "OFFERED",
@@ -121,7 +122,7 @@ function availableEmployeeWhere({ tenantId, vehicleTypes, onlineOnly, activeOnly
     ...(activeOnly ? { verificationStatus: "ACTIVE" } : {}),
     ...(vehicleOnly ? { vehicleType: { in: vehicleTypes } } : {}),
     assignments: {
-      none: busyAssignmentWhere(),
+      none: busyCourierWhere(),
     },
   };
 }
@@ -162,7 +163,7 @@ export async function countMatchingEmployees(tenantId, vehicleTypes) {
       verificationStatus: "ACTIVE",
       vehicleType: { in: vehicleTypes },
       assignments: {
-        none: busyAssignmentWhere(),
+        none: busyCourierWhere(),
       },
     },
   });

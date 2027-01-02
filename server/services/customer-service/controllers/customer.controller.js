@@ -6,6 +6,7 @@ import {
   listCustomerOrderHistory,
   listCustomerStores,
   loginCustomer,
+  rateDelivery,
   registerCustomer,
   updateCustomerProfile,
 } from "../services/customer.service.js";
@@ -42,6 +43,10 @@ export async function listStores(request, response) {
 
 export async function showCurrentCustomerTracking(request, response) {
   response.json(await getCurrentCustomerTracking(userIdFromRequest(request)));
+}
+
+export async function rateOrder(request, response) {
+  response.json(await rateDelivery(userIdFromRequest(request), request.params.orderId, request.body));
 }
 
 export async function listOrderHistory(request, response) {

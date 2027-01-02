@@ -4,15 +4,8 @@ import { sendMail } from "@deliverhub/server-platform/email/smtp-mailer";
 import { findStoreOtpEmail } from "@deliverhub/server-platform/notifications/store-otp-email";
 import { createSixDigitOtp, hashOtp, otpMatches } from "@deliverhub/server-platform/security/otp";
 import { appCache } from "@deliverhub/server-platform/cache/memory-cache";
-
-const activeAssignmentStatuses = [
-  "ACCEPTED",
-  "ARRIVING_PICKUP",
-  "PICKUP_VERIFICATION",
-  "PICKED_UP",
-  "IN_TRANSIT",
-  "ARRIVING_DROPOFF",
-];
+import { activeAssignmentStatuses, busyCourierWhere, closedAssignmentStatuses } from "@deliverhub/server-platform/dispatch/open-assignments";
+import { courierRatings } from "@deliverhub/server-platform/ratings/courier-ratings";
 
 const defaultTenant = {
   name: "AmarGo Public",
@@ -133,7 +126,7 @@ async function createNextCourierOffer(transaction, { tenantId, orderId }) {
       verificationStatus: "ACTIVE",
       ...(excludedEmployeeIds.length ? { id: { notIn: excludedEmployeeIds } } : {}),
       assignments: {
-        none: busyAssignmentWhere(),
+        none: busyCourierWhere(),
       },
     },
     include: { user: true },
@@ -145,7 +138,7 @@ async function createNextCourierOffer(transaction, { tenantId, orderId }) {
         verificationStatus: "ACTIVE",
         ...(excludedEmployeeIds.length ? { id: { notIn: excludedEmployeeIds } } : {}),
         assignments: {
-          none: busyAssignmentWhere(),
+          none: busyCourierWhere(),
         },
       },
       include: { user: true },
@@ -247,6 +240,8 @@ function includeCourierDashboard() {
   return {
     assignments: {
       take: 12,
+      // Rejected and cancelled offers are only counted, never listed.
+      where: { status: { notIn: closedAssignmentStatuses } },
       orderBy: { createdAt: "desc" },
       include: {
         order: dashboardOrderInclude,
@@ -778,7 +773,7 @@ export async function findCourierDashboardByUserId(userId) {
     where: { employeeId: employee.id, status: "DELIVERED" },
   });
   const closedDeliveriesCount = await prisma.deliveryAssignment.count({
-    where: { employeeId: employee.id, status: { in: ["CANCELLED", "REJECTED", "FAILED"] } },
+    where: { employeeId: employee.id, status: { in: closedAssignmentStatuses } },
   });
 
   // For the weekly chart. Eight days covers the current week in any time zone.
@@ -793,6 +788,7 @@ export async function findCourierDashboardByUserId(userId) {
     recentDeliveries,
     completedDeliveriesCount,
     closedDeliveriesCount,
+    ratings: await courierRatings(prisma, employee.id),
   };
 }
 
@@ -878,12 +874,20 @@ export async function acceptDeliveryAssignment(userId, assignmentId) {
       throw createHttpError(403, "\u0410\u0436\u0438\u043B \u0430\u0432\u0430\u0445\u044B\u043D \u04E9\u043C\u043D\u04E9 \u0431\u0430\u0442\u0430\u043B\u0433\u0430\u0430\u0436\u0443\u0443\u043B\u0430\u043B\u0442 \u0438\u0434\u044D\u0432\u0445\u0442\u044D\u0439 \u0431\u0430\u0439\u0445 \u0451\u0441\u0442\u043E\u0439.");
     }
 
-    if (!employee.online) {
-      await transaction.deliveryEmployee.update({
-        where: { id: employee.id },
-        data: { online: true },
-        select: { id: true },
-      });
+    // Also locks the courier, so two quick taps cannot both get past the check below.
+    await transaction.deliveryEmployee.update({
+      where: { id: employee.id },
+      data: { online: true },
+      select: { id: true },
+    });
+
+    const unfinished = await transaction.deliveryAssignment.findFirst({
+      where: { employeeId: employee.id, id: { not: assignmentId }, status: { in: activeAssignmentStatuses } },
+      select: { id: true },
+    });
+
+    if (unfinished) {
+      throw createHttpError(409, "Нэг удаад нэг захиалга авна. Эхлээд авсан захиалгаа дуусгана уу.");
     }
 
     const updateResult = await transaction.deliveryAssignment.updateMany({
@@ -912,7 +916,8 @@ export async function acceptDeliveryAssignment(userId, assignmentId) {
       where: {
         orderId: acceptedAssignment.orderId,
         id: { not: assignmentId },
-        status: "OFFERED",
+        // Including a courier who accepted it earlier and never finished.
+        status: { in: ["OFFERED", ...activeAssignmentStatuses] },
       },
       data: { status: "CANCELLED" },
     });

@@ -12,6 +12,8 @@ type AdminDashboard = {
   verificationQueue: QueueItem[];
   stores: AdminStoreRow[];
   employees: AdminEmployeeRow[];
+  salesByMonth?: Array<{ month: number; amountMnt: string }>;
+  ratings?: { average: number; count: number };
   alerts: string[];
 };
 
@@ -120,19 +122,14 @@ const text = {
   waitingTime: "\u0425\u04AF\u043B\u044D\u044D\u0433\u0434\u044D\u0436 \u0431\u0443\u0439 \u0445\u0443\u0433\u0430\u0446\u0430\u0430",
   minutes: "\u043C\u0438\u043D",
   cyclist: "\u0423\u043D\u0430\u0434\u0430\u0433 \u0434\u0443\u0433\u0443\u0439",
-  revenue: "\u04E8\u043D\u04E9\u04E9\u0434\u0440\u0438\u0439\u043D \u043E\u0440\u043B\u043E\u0433\u043E",
-  usersToday: "\u04E8\u043D\u04E9\u04E9\u0434\u0440\u0438\u0439\u043D \u0445\u044D\u0440\u044D\u0433\u043B\u044D\u0433\u0447",
-  newClients: "\u0428\u0438\u043D\u044D \u0445\u0430\u0440\u0438\u043B\u0446\u0430\u0433\u0447",
-  totalSales: "\u041D\u0438\u0439\u0442 \u0431\u043E\u0440\u043B\u0443\u0443\u043B\u0430\u043B\u0442",
+  revenue: "\u0417\u0430\u0445\u0438\u0430\u043B\u0433\u044B\u043D \u043D\u0438\u0439\u0442 \u043E\u0440\u043B\u043E\u0433\u043E",
+  usersToday: "\u0414\u044D\u043B\u0433\u04AF\u04AF\u0440",
+  newClients: "\u0411\u04AF\u0440\u0442\u0433\u044D\u043B\u0442\u044D\u0439 \u0430\u0436\u0438\u043B\u0442\u0430\u043D",
+  totalSales: "\u0418\u0434\u044D\u0432\u0445\u0442\u044D\u0439 \u0445\u04AF\u0440\u0433\u044D\u043B\u0442",
   welcomeBack: "\u0422\u0430\u0432\u0442\u0430\u0439 \u043C\u043E\u0440\u0438\u043B",
   welcomeCopy: "\u04E8\u043D\u04E9\u04E9\u0434\u0440\u0438\u0439\u043D \u043F\u043B\u0430\u0442\u0444\u043E\u0440\u043C\u044B\u043D \u0445\u044F\u043D\u0430\u043B\u0442, \u0445\u04AF\u0440\u0433\u044D\u043B\u0442 \u0431\u043E\u043B\u043E\u043D \u044D\u0440\u0445\u0438\u0439\u043D \u0442\u04E9\u043B\u04E9\u0432 \u0431\u044D\u043B\u044D\u043D \u0431\u0430\u0439\u043D\u0430.",
   quickRecord: "\u0425\u0443\u0440\u0434\u0430\u043D \u0431\u04AF\u0440\u0442\u0433\u044D\u043B",
-  satisfaction: "\u0421\u044D\u0442\u0433\u044D\u043B \u0445\u0430\u043D\u0430\u043C\u0436",
-  allProjects: "\u0411\u04AF\u0445 \u0442\u04E9\u0441\u043B\u0438\u0439\u043D \u0434\u04AF\u043D",
-  referral: "\u0423\u0440\u0438\u043B\u0433\u044B\u043D \u0445\u044F\u043D\u0430\u043B\u0442",
-  invited: "\u0423\u0440\u044C\u0441\u0430\u043D",
-  bonus: "\u0423\u0440\u0430\u043C\u0448\u0443\u0443\u043B\u0430\u043B",
-  safety: "\u041D\u0430\u0439\u0434\u0432\u0430\u0440",
+  satisfaction: "\u0425\u044D\u0440\u044D\u0433\u043B\u044D\u0433\u0447\u0438\u0439\u043D \u04AF\u043D\u044D\u043B\u0433\u044D\u044D",
   salesOverview: "\u0411\u043E\u0440\u043B\u0443\u0443\u043B\u0430\u043B\u0442\u044B\u043D \u0442\u043E\u0439\u043C",
   settings: "\u0422\u043E\u0445\u0438\u0440\u0433\u043E\u043E",
   support: "\u0422\u0443\u0441\u043B\u0430\u043C\u0436",
@@ -217,6 +214,8 @@ const accessRows = [
   { name: "\u041D\u043E\u043C\u0438\u043D", status: text.active, tone: "success" },
   { name: "CU", status: "\u0418\u0434\u044D\u0432\u0445\u0433\u04AF\u0439", tone: "danger" },
 ];
+
+const shortAmount = new Intl.NumberFormat("mn-MN", { notation: "compact", maximumFractionDigits: 1 });
 
 function metricValue(metrics: Metric[], label: string, fallback: string) {
   return metrics.find((metric) => metric.label === label)?.value ?? fallback;
@@ -717,6 +716,9 @@ export function AdminPage({ user, onLogout, onUserChange }: AdminPageProps) {
     const activeDeliveries = metricNumber(metrics, "Active deliveries", data.verificationQueue.length);
     const activeStores = storeRows.filter((store) => store.status === "ACTIVE" || store.tenantStatus === "ACTIVE").length;
     const activeEmployees = employeeRows.filter((employee) => employee.status === "ACTIVE").length;
+    const ratings = data.ratings ?? { average: 0, count: 0 };
+    const sales = (data.salesByMonth ?? []).map(({ month, amountMnt }) => ({ month, amountMnt: Number(amountMnt) }));
+    const bestMonthMnt = Math.max(1, ...sales.map(({ amountMnt }) => amountMnt));
     const totalStoreOrders = storeRows.reduce((sum, store) => sum + Number(store.orderCount || 0), 0);
 
     return (
@@ -812,30 +814,9 @@ export function AdminPage({ user, onLogout, onUserChange }: AdminPageProps) {
 
           <article className="dashboard-ring-card">
             <h2>{text.satisfaction}</h2>
-            <p>{text.allProjects}</p>
+            <p>{ratings.count} үнэлгээний дундаж</p>
             <div className="dashboard-ring">
-              <strong>93%</strong>
-            </div>
-          </article>
-
-          <article className="dashboard-referral">
-            <div>
-              <h2>{text.referral}</h2>
-              <p>{text.allProjects}</p>
-            </div>
-            <div className="dashboard-referral-body">
-              <div>
-                <span>{text.invited}</span>
-                <strong>145</strong>
-              </div>
-              <div>
-                <span>{text.bonus}</span>
-                <strong>1,465</strong>
-              </div>
-              <div className="dashboard-score">
-                <span>{text.safety}</span>
-                <strong>9.3</strong>
-              </div>
+              <strong>{ratings.count ? ratings.average.toFixed(1) : "0"} ★</strong>
             </div>
           </article>
         </div>
@@ -843,16 +824,17 @@ export function AdminPage({ user, onLogout, onUserChange }: AdminPageProps) {
         <article className="platform-card dashboard-wide-card">
           <div className="platform-card-head">
             <h2>{text.salesOverview}</h2>
-            <span>2026</span>
+            <span>Сүүлийн 6 сар</span>
           </div>
-          <div className="dashboard-bars" aria-hidden="true">
-            <span style={{ height: "42%" }} />
-            <span style={{ height: "64%" }} />
-            <span style={{ height: "52%" }} />
-            <span style={{ height: "78%" }} />
-            <span style={{ height: "60%" }} />
-            <span style={{ height: "86%" }} />
-          </div>
+          <ul className="dashboard-sales">
+            {sales.map(({ month, amountMnt }) => (
+              <li key={month} title={`${month}-р сар: ${amountMnt.toLocaleString("mn-MN")} MNT`}>
+                <b>{shortAmount.format(amountMnt)}</b>
+                <i aria-hidden="true"><span style={{ height: `${(amountMnt / bestMonthMnt) * 100}%` }} /></i>
+                <small>{month}-р сар</small>
+              </li>
+            ))}
+          </ul>
         </article>
       </section>
     );

@@ -9,20 +9,40 @@ const upstreams = {
   customer: process.env.CUSTOMER_SERVICE_URL ?? "http://127.0.0.1:3104",
 };
 
-const skippedProxyHeaders = new Set([
+// The only request headers a service reads. The rest (cf-*, cdn-loop,
+// x-forwarded-*) describe the visitor's own trip through the host's proxy, and
+// repeating them on the next trip through it can get the request refused.
+const forwardedRequestHeaders = [
+  "accept",
+  "accept-language",
+  "authorization",
+  "content-type",
+  "cookie",
+  "origin",
+  "user-agent",
+  "x-request-id",
+  "x-role",
+  "x-tenant-id",
+  "x-user-id",
+];
+
+const skippedResponseHeaders = new Set([
   "connection",
   "content-encoding",
   "content-length",
-  "expect",
-  "host",
   "keep-alive",
   "proxy-authenticate",
-  "proxy-authorization",
-  "te",
   "trailer",
   "transfer-encoding",
   "upgrade",
 ]);
+
+// The host's traffic filter can answer in place of a service. Every answer of
+// a service is JSON, so anything else with these codes never reached one.
+function refusedOnTheWay(upstreamResponse) {
+  return [403, 429].includes(upstreamResponse.status)
+    && !(upstreamResponse.headers.get("content-type") ?? "").includes("json");
+}
 
 function setResponseHeaders(response, upstreamResponse) {
   const setCookies = typeof upstreamResponse.headers.getSetCookie === "function"
@@ -31,7 +51,7 @@ function setResponseHeaders(response, upstreamResponse) {
 
   for (const [name, value] of upstreamResponse.headers.entries()) {
     const headerName = name.toLowerCase();
-    if (skippedProxyHeaders.has(headerName) || headerName === "set-cookie") continue;
+    if (skippedResponseHeaders.has(headerName) || headerName === "set-cookie") continue;
     response.setHeader(name, value);
   }
 
@@ -50,9 +70,9 @@ function createProxyHandler(upstreamUrl) {
       const target = new URL(request.originalUrl, upstreamUrl);
       const headers = new Headers();
 
-      for (const [name, value] of Object.entries(request.headers)) {
-        if (value === undefined || skippedProxyHeaders.has(name.toLowerCase())) continue;
-        headers.set(name, Array.isArray(value) ? value.join(",") : value);
+      for (const name of forwardedRequestHeaders) {
+        const value = request.header(name);
+        if (value !== undefined) headers.set(name, value);
       }
 
       const upstreamResponse = await fetch(target, {
@@ -60,6 +80,19 @@ function createProxyHandler(upstreamUrl) {
         headers,
         body: ["GET", "HEAD"].includes(request.method) ? undefined : JSON.stringify(request.body ?? {}),
       });
+
+      if (refusedOnTheWay(upstreamResponse)) {
+        await upstreamResponse.body?.cancel();
+        // The apps answer this code by calling the service directly.
+        response.status(503).json({
+          status: "error",
+          statusCode: 503,
+          code: "UPSTREAM_BLOCKED",
+          message: "Сервер түр завгүй байна. Хэдэн секундийн дараа дахин оролдоно уу.",
+          service: "api-gateway",
+        });
+        return;
+      }
 
       response.status(upstreamResponse.status);
       setResponseHeaders(response, upstreamResponse);

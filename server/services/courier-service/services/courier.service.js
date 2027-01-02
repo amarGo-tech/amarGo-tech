@@ -415,6 +415,7 @@ function formatCourierDashboard(employee) {
     jobs,
     completedDeliveriesCount: employee.completedDeliveriesCount ?? 0,
     closedDeliveriesCount: employee.closedDeliveriesCount,
+    ratings: employee.ratings,
     recentDeliveries: (employee.recentDeliveries ?? []).map((assignment) => ({
       deliveredAt: assignment.deliveredAt,
       payoutMnt: formatCourierAssignment(assignment).payoutMnt,

@@ -11,7 +11,6 @@ test("subscription revenue counts priced payments, split by month", async () => 
   const stub = (name, value) => Object.defineProperty(client, name, { configurable: true, value });
   stub("deliveryAssignment", { count: async () => 0 });
   stub("tenant", { count: async () => 2 });
-  stub("ledgerEntry", { aggregate: async () => ({ _sum: { amountMnt: null } }) });
   let where;
   stub("subscription", {
     findMany: async (query) => {

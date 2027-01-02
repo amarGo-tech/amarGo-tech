@@ -1,5 +1,6 @@
 import { prisma } from "@deliverhub/server-platform/database/prisma";
 import { hashPassword, normalizeGmailAddress, normalizePhone } from "@deliverhub/server-platform/auth/credentials";
+import { ratingTotals } from "@deliverhub/server-platform/ratings/courier-ratings";
 
 const employeeRoleCodes = ["PLATFORM_ADMIN", "SHOP_ADMIN", "STORE_ADMIN", "DELIVERY_EMPLOYEE"];
 const storePlanCode = "store-monthly-50000";
@@ -20,14 +21,15 @@ function slugify(value) {
 }
 
 // Month boundaries follow Ulaanbaatar time (UTC+8).
-function startOfMonth(now = new Date()) {
-  const offsetMs = 8 * 60 * 60 * 1000;
-  const local = new Date(now.getTime() + offsetMs);
-  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - offsetMs);
+const utcOffsetMs = 8 * 60 * 60 * 1000;
+
+function startOfMonth(now = new Date(), monthsLater = 0) {
+  const local = new Date(now.getTime() + utcOffsetMs);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() + monthsLater, 1) - utcOffsetMs);
 }
 
 export async function getAdminDashboardStats() {
-  const [activeDeliveries, pendingPickups, tenants, creditedLedger, paidSubscriptions] = await Promise.all([
+  const [activeDeliveries, pendingPickups, tenants, paidSubscriptions] = await Promise.all([
     prisma.deliveryAssignment.count({
       where: { status: { in: ["ACCEPTED", "PICKUP_VERIFICATION", "PICKED_UP", "IN_TRANSIT"] } },
     }),
@@ -35,10 +37,6 @@ export async function getAdminDashboardStats() {
       where: { status: { in: ["OFFERED", "ARRIVING_PICKUP"] } },
     }),
     prisma.tenant.count(),
-    prisma.ledgerEntry.aggregate({
-      where: { type: "CREDIT" },
-      _sum: { amountMnt: true },
-    }),
     // Admin grants use a free plan, so a priced plan means a QPay payment.
     prisma.subscription.findMany({
       where: { plan: { monthlyPriceMnt: { gt: 0 } } },
@@ -52,11 +50,36 @@ export async function getAdminDashboardStats() {
     activeDeliveries,
     pendingPickups,
     tenants,
-    creditedRevenueMnt: creditedLedger._sum.amountMnt ?? 0n,
     subscriptionRevenueMnt: total(paidSubscriptions),
     subscriptionMonthMnt: total(paidSubscriptions.filter((row) => row.createdAt >= monthStart)),
     subscriptionPayments: paidSubscriptions.length,
   };
+}
+
+// What customers paid for their orders: in total, and in each of the last six months.
+export async function getOrderSales(now = new Date()) {
+  const starts = [-5, -4, -3, -2, -1, 0, 1].map((shift) => startOfMonth(now, shift));
+  const [total, recent] = await Promise.all([
+    prisma.paymentInvoice.aggregate({ where: { status: "PAID" }, _sum: { amountMnt: true } }),
+    prisma.paymentInvoice.findMany({
+      where: { status: "PAID", paidAt: { gte: starts[0] } },
+      select: { amountMnt: true, paidAt: true },
+    }),
+  ]);
+
+  return {
+    totalMnt: total._sum.amountMnt ?? 0n,
+    months: starts.slice(0, -1).map((start, index) => ({
+      month: new Date(start.getTime() + utcOffsetMs).getUTCMonth() + 1,
+      amountMnt: recent
+        .filter(({ paidAt }) => paidAt >= start && paidAt < starts[index + 1])
+        .reduce((sum, invoice) => sum + invoice.amountMnt, 0n),
+    })),
+  };
+}
+
+export async function getPlatformRatings() {
+  return ratingTotals(prisma);
 }
 
 export async function listRecentDeliveryAssignments({ limit = 8 } = {}) {

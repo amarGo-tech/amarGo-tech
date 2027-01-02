@@ -5,11 +5,16 @@ import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { useRef } from "react";
 import { createPortal } from "react-dom";
 import { createCameraSession } from "../../shared/cameraSession";
+import { fetchCityAddress } from "../../shared/cityAddress";
 import { fetchDetailedAddress, watchAccurateLocation } from "../../shared/deliveryLocation";
+import { gatewayFetch } from "../../shared/gatewayFetch";
+import { createResourceRefresh, RateLimitError } from "../../shared/resourceRefresh";
 
 import { BrandLogo } from "../../components/BrandLogo";
 import { InteractiveRouteMap, type RouteMapLine, type RouteMapMarker } from "../../components/InteractiveRouteMap";
 import { nominCatalogProducts, nominStoreProfile } from "../../shared/nominCatalog";
+import { translateStatus } from "../../shared/orderStatus";
+import { OrderRating, type DeliveryRating } from "./OrderRating";
 import heroAppleeImage from "../../assets/geed-hero/applee.avif";
 import heroIphoneImage from "../../assets/geed-hero/iphone15.avif";
 import heroMacbookImage from "../../assets/geed-hero/macbook.jpg";
@@ -110,6 +115,8 @@ type OrderHistoryItem = {
   createdAt: string;
   updatedAt: string;
   statusNote: string;
+  canRate?: boolean;
+  rating?: DeliveryRating | null;
   items: Array<{
     label: string;
     amountMnt: string;
@@ -843,7 +850,7 @@ async function apiPost<T>(path: string, body: unknown, token?: string): Promise<
   let response: Response;
 
   try {
-    response = await fetch(`${apiBaseUrl}${path}`, {
+    response = await gatewayFetch(`${apiBaseUrl}${path}`, {
       method: "POST",
       headers: {
         Accept: "application/json",
@@ -861,11 +868,12 @@ async function apiPost<T>(path: string, body: unknown, token?: string): Promise<
   return payload as T;
 }
 
-async function apiGet<T>(path: string, token: string): Promise<T> {
+async function apiGet<T>(path: string, token: string, signal?: AbortSignal): Promise<T> {
   let response: Response;
 
   try {
-    response = await fetch(`${apiBaseUrl}${path}`, {
+    response = await gatewayFetch(`${apiBaseUrl}${path}`, {
+      signal,
       headers: {
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
@@ -876,7 +884,10 @@ async function apiGet<T>(path: string, token: string): Promise<T> {
   }
 
   const payload = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(payload?.message ?? "Мэдээлэл татахад алдаа гарлаа.");
+  if (!response.ok) {
+    const message = payload?.message ?? "Мэдээлэл татахад алдаа гарлаа.";
+    throw response.status === 429 ? new RateLimitError(message, response.headers.get("Retry-After")) : new Error(message);
+  }
   return payload as T;
 }
 
@@ -1058,7 +1069,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const maxTimelineDoneRef = useRef<Record<string, number>>({});
   const [orderHistory, setOrderHistory] = useState<OrderHistoryItem[]>([]);
   const [orderSearch, setOrderSearch] = useState("");
-  const [orderHistoryTab, setOrderHistoryTab] = useState<"active" | "completed">("active");
+  const [chosenOrderTab, setChosenOrderTab] = useState<"active" | "completed" | null>(null);
   const [seenOrderKey, setSeenOrderKey] = useState(() => localStorage.getItem(orderSeenStorageKey) ?? "");
 
   useEffect(() => {
@@ -1288,40 +1299,35 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   useEffect(() => {
     if (!session?.token) return;
     const token = session.token;
-    let closed = false;
     let socket: WebSocket | null = null;
 
-    async function refreshOrders() {
-      try {
-        const [currentOrder, history] = await Promise.all([
-          apiGet<TrackingResponse | null>("/customer/orders/current/tracking", token),
-          apiGet<OrderHistoryResponse>("/customer/orders/history", token),
-        ]);
-        if (!closed) {
-          setTracking(currentOrder);
-          setOrderHistory(history.items ?? []);
-        }
-      } catch {
-        if (!closed) {
-          setTracking(null);
-          setOrderHistory([]);
-        }
-      }
-    }
+    // Quiet while the page is in the background. A failed read leaves the
+    // orders that are already on the screen.
+    const refresh = createResourceRefresh(async (signal) => {
+      const [currentOrder, history] = await Promise.all([
+        apiGet<TrackingResponse | null>("/customer/orders/current/tracking", token, signal),
+        apiGet<OrderHistoryResponse>("/customer/orders/history", token, signal),
+      ]);
+      if (signal.aborted) return;
+      setTracking(currentOrder);
+      setOrderHistory(history.items ?? []);
+    }, () => {}, 8000);
+    const onVisibility = () => refresh.setHidden(document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
+    onVisibility();
+    if (!document.hidden) void refresh.refetch();
 
-    void refreshOrders();
     if (customerRealtimeUrl) {
       socket = new WebSocket(customerRealtimeUrl);
       socket.addEventListener("message", (message) => {
         const payload = JSON.parse(String(message.data)) as { event?: string };
-        if (payload.event === "customer.tracking.refresh") void refreshOrders();
+        if (payload.event === "customer.tracking.refresh") void refresh.refetch({ silent: true });
       });
     }
-    const intervalId = window.setInterval(refreshOrders, 5000);
     return () => {
-      closed = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+      refresh.stop();
       socket?.close();
-      window.clearInterval(intervalId);
     };
   }, [session?.token]);
 
@@ -1871,7 +1877,9 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     setAddressLookupLoading(true);
     let found = "";
     try {
-      found = await fetchDetailedAddress(point, controller.signal);
+      // The map of the city comes with the app; the outside lookup is for the countryside.
+      found = await fetchCityAddress(point, controller.signal).catch(() => "")
+        || await fetchDetailedAddress(point, controller.signal);
     } catch {
       found = "";
     } finally {
@@ -2134,9 +2142,9 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     });
   }
 
+  // Finished either way: delivered, or cancelled and never coming.
   function isCompletedOrder(statusText: string) {
-    const normalized = statusText.toLowerCase();
-    return normalized.includes("дуус") || normalized.includes("хүргэгд") || normalized.includes("delivered") || normalized.includes("completed");
+    return /захиалга дууссан|delivered|customer_confirmed|completed|cancelled|delivery_failed|returned|refunded/i.test(statusText);
   }
 
   function orderIconFor(order: OrderHistoryItem) {
@@ -2145,6 +2153,11 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     if (text.includes("market") || text.includes("маркет") || text.includes("супер")) return "🛒";
     if (text.includes("food") || text.includes("хоол") || text.includes("restaurant")) return "🍽";
     return "📦";
+  }
+
+  async function rateOrder(orderNo: string, rating: DeliveryRating) {
+    await apiPost(`/customer/orders/${orderNo}/rating`, rating, session?.token);
+    setOrderHistory((current) => current.map((order) => (order.orderNo === orderNo ? { ...order, rating } : order)));
   }
 
   function renderTrackingCard() {
@@ -2180,7 +2193,8 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     });
     const activeOrders = searchedOrders.filter((order) => !isCompletedOrder(order.statusLabel));
     const completedOrders = searchedOrders.filter((order) => isCompletedOrder(order.statusLabel));
-    const visibleOrders = orderHistoryTab === "active" ? activeOrders : completedOrders;
+    const orderTab = chosenOrderTab ?? (activeOrders.length || !completedOrders.length ? "active" : "completed");
+    const visibleOrders = orderTab === "active" ? activeOrders : completedOrders;
     const trackingStorePoint = { lat: storeLocation.latitude, lng: storeLocation.longitude };
     const trackingCustomerPoint = { lat: customerLocation.latitude, lng: customerLocation.longitude };
     const trackingCourierPoint = tracking?.courierLocation
@@ -2238,10 +2252,10 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
         </label>
 
         <nav className="landing-order-tabs" aria-label="Захиалгын төлөв">
-          <button className={orderHistoryTab === "active" ? "active" : ""} onClick={() => setOrderHistoryTab("active")} type="button">
+          <button className={orderTab === "active" ? "active" : ""} onClick={() => setChosenOrderTab("active")} type="button">
             Идэвхтэй <span>{activeOrders.length}</span>
           </button>
-          <button className={orderHistoryTab === "completed" ? "active" : ""} onClick={() => setOrderHistoryTab("completed")} type="button">
+          <button className={orderTab === "completed" ? "active" : ""} onClick={() => setChosenOrderTab("completed")} type="button">
             Дууссан <span>{completedOrders.length}</span>
           </button>
         </nav>
@@ -2285,9 +2299,10 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                   <strong>{order.storeName}</strong>
                   <small>#{order.orderNo.slice(-6)} · {new Date(order.createdAt).toLocaleString("mn-MN")}</small>
                 </div>
-                <b>{order.statusLabel}</b>
+                <b>{translateStatus(order.statusLabel)}</b>
               </div>
               <p>{order.items.length ? order.items.map((item) => item.label).join(", ") : order.statusNote}</p>
+              {order.canRate ? <OrderRating onSave={(rating) => rateOrder(order.orderNo, rating)} rating={order.rating ?? null} /> : null}
               <div className="landing-order-card-foot">
                 <strong>{formatMnt(Number(order.totalMnt))}</strong>
                 <button type="button">{isCompletedOrder(order.statusLabel) ? "Дахин захиалах" : "Дэлгэрэнгүй"}</button>
@@ -3027,7 +3042,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                         </button>
                       </div>
                       <span role="status">
-                        {location ? addressLabel : "Байршлаа авна уу."}
+                        {!location ? "Байршлаа авна уу." : addressLabel === addressText ? "Хаягийг доор бөглөлөө." : addressLabel}
                         {location?.accuracy ? ` (±${Math.round(location.accuracy)} м)` : ""}
                       </span>
                       {addressLookupLoading ? (
@@ -3038,7 +3053,8 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                       ) : null}
 <label>
                             Дэлгэрэнгүй хаяг
-                            <input
+                            <textarea
+                              rows={3}
                               value={addressText}
                               onChange={(event) => {
                                 setAddressText(event.target.value);
@@ -3046,6 +3062,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                               }}
                               placeholder="Дүүрэг, хороо, гудамж"
                             />
+                            <small>Газрын зураг: © <a href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">OpenStreetMap</a></small>
                           </label>
                           <label>
                             Байр, орц, тоот

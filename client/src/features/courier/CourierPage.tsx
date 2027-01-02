@@ -26,6 +26,11 @@ type CourierDashboard = {
   completedDeliveriesCount?: number;
   closedDeliveriesCount?: number;
   recentDeliveries?: Array<{ deliveredAt: string; payoutMnt: string }>;
+  ratings?: {
+    average: number;
+    count: number;
+    latest: Array<{ id: string; createdAt: string; storeName: string; score: number; comment: string }>;
+  };
   verificationText: string;
   verificationStatus: string;
 };
@@ -330,6 +335,7 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
   const [zoom, setZoom] = useState(13);
   const [offerClock, setOfferClock] = useState(Date.now());
   const isOnline = localOnline ?? dashboard.data?.online ?? false;
+  const isVerified = dashboard.data?.verificationStatus === "ACTIVE";
   const allJobs = jobs ?? dashboard.data?.jobs ?? [];
   const visibleJobs = allJobs.filter((job) => {
     if (closedJobStates.includes(job.state)) return false;
@@ -338,20 +344,17 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
   });
   const closedCount = dashboard.data?.closedDeliveriesCount
     ?? allJobs.filter((job) => closedJobStates.includes(job.state)).length;
-  const filteredJobs = visibleJobs.filter((job) => {
-    const normalizedSearch = orderSearch.trim().toLowerCase();
-    const matchesSearch = !normalizedSearch || `${job.id} ${job.name} ${job.distance}`.toLowerCase().includes(normalizedSearch);
-    const matchesFilter =
-      (orderFilter === "active" && job.state !== "DELIVERED")
-      || (orderFilter === "completed" && job.state === "DELIVERED");
-
-    return matchesSearch && matchesFilter;
-  });
   const workVisibleJobs = isOnline ? visibleJobs : [];
   const newJobs = workVisibleJobs.filter((job) => job.state === "OFFERED");
   const deliveringJobs = workVisibleJobs.filter((job) => !["OFFERED", "DELIVERED"].includes(job.state));
   const deliveredJobs = visibleJobs.filter((job) => job.state === "DELIVERED");
-  const offerJob = newJobs[0] ?? null;
+  // One delivery at a time: nothing new is offered until the current one is finished.
+  const activeJobs = deliveringJobs.length ? deliveringJobs : newJobs.slice(0, 1);
+  const offerJob = deliveringJobs.length ? null : newJobs[0] ?? null;
+  const normalizedSearch = orderSearch.trim().toLowerCase();
+  const filteredJobs = (orderFilter === "active" ? activeJobs : deliveredJobs).filter((job) => (
+    !normalizedSearch || `${job.id} ${job.name} ${job.distance} ${job.dropoffAddress ?? ""}`.toLowerCase().includes(normalizedSearch)
+  ));
   const activeMapJob = deliveringJobs[0] ?? null;
   const routeMapJob = activeMapJob
     && (
@@ -383,6 +386,8 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
   const walletWeekPayoutMnt = walletWeek.reduce((sum, entry) => sum + entry.payoutMnt, 0);
   const formatWalletMoney = (value: number) => `₮${value.toLocaleString("mn-MN")}`;
   const completedDeliveriesCount = dashboard.data?.completedDeliveriesCount ?? 0;
+  const ratings = dashboard.data?.ratings ?? { average: 0, count: 0, latest: [] };
+  const ratingText = ratings.count ? ratings.average.toFixed(1) : "0";
   const currentTierIndex = Math.max(0, rankTiers.findIndex((tier) => completedDeliveriesCount < tier.max));
   const currentTier = rankTiers[currentTierIndex];
   const previousTierMax = currentTierIndex > 0 ? rankTiers[currentTierIndex - 1].max : 0;
@@ -423,7 +428,7 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
   useEffect(() => {
     // `jobs` starts as optimistic local state after actions (accept/reject/...)
     // so those feel instant, but without this it never gets reconciled with
-    // fresh server data again - new offers arriving via the 2s poll or the
+    // fresh server data again - new offers arriving via the poll or the
     // realtime websocket silently updated `dashboard.data` while the stale
     // `jobs` snapshot kept shadowing it, so nothing showed up until a full
     // page reload reset the state. Every fresh dashboard fetch now wins.
@@ -454,12 +459,13 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
   }, [dashboard.data, profileEditing]);
 
   useEffect(() => {
+    // An offer lasts ten seconds, so a courier at work has to see it quickly.
     const intervalId = window.setInterval(() => {
       void refreshDashboard({ silent: true });
-    }, 2000);
+    }, isOnline ? 3000 : 15_000);
 
     return () => window.clearInterval(intervalId);
-  }, [refreshDashboard]);
+  }, [isOnline, refreshDashboard]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setOfferClock(Date.now()), 250);
@@ -759,7 +765,7 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                   </div>
                   <div className="courier-order-filters">
                     {[
-                      { key: "active", label: "ИДЭВХТЭЙ", count: newJobs.length + deliveringJobs.length },
+                      { key: "active", label: "ИДЭВХТЭЙ", count: activeJobs.length },
                       { key: "completed", label: "ДУУССАН", count: deliveredJobs.length },
                     ].map((filter) => (
                       <button
@@ -772,18 +778,21 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                       </button>
                     ))}
                   </div>
-                  {closedCount ? <p className="courier-closed-count">Цуцлагдсан хүргэлт: <b>{closedCount}</b></p> : null}
+                  {closedCount ? <p className="courier-closed-count">Татгалзсан, цуцлагдсан: <b>{closedCount}</b></p> : null}
+                  {!filteredJobs.length && (
+                    <p className="courier-orders-empty">{orderFilter === "active" ? "Идэвхтэй захиалга алга." : "Дууссан захиалга алга."}</p>
+                  )}
                 </section>
               )}
 
               {activeTab === "deliveries" && (
                 <>
               {filteredJobs.map((job, index) => (
-                <article className="employee-request-card" key={job.id}>
+                <article className={`employee-request-card ${job.state === "DELIVERED" ? "is-delivered" : ""}`} key={job.id}>
                   <div className="employee-request-title">
-                    <span>
+                    <span className={job.state === "OFFERED" ? "" : `status-${statusColorOf(job.state)}`}>
                       <b className="employee-request-number">#{index + 1}</b>
-                      {job.state === "OFFERED" && index === 0 ? text.urgent : text.incoming}
+                      {job.state === "OFFERED" ? text.incoming : translateStatus(job.state)}
                     </span>
                     <strong>{job.payoutMnt ?? "0"} MNT</strong>
                   </div>
@@ -804,12 +813,12 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                   </div>
                   <div className="employee-request-meta">
                     <span>{job.distance}</span>
-                    <span>{text.eta}</span>
+                    {job.state !== "DELIVERED" && <span>{text.eta}</span>}
                     <span>{job.weightKg ?? 1} kg</span>
                     {typeof offerRemainingSeconds(job, offerClock) === "number" && <span>{offerRemainingSeconds(job, offerClock)}s</span>}
                     <b>{job.requiredVehicleLabel}</b>
                   </div>
-                  {job.routePlan && (
+                  {job.routePlan && job.state !== "DELIVERED" && (
                     <div className="employee-route-preview">
                       <strong>{job.routePlan.label}</strong>
                       <span>{job.routePlan.totalKm} км · Ирэх хугацаа {job.routePlan.etaMinutes} мин</span>
@@ -866,17 +875,12 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                       </button>
                     </div>
                   )}
-                  {job.state === "DELIVERED" && <div className="employee-delivered-note">{text.delivered}</div>}
-                  <div className="courier-actions">
-                    {job.state === "OFFERED" ? (
-                      <>
-                        <button className="light-button" onClick={() => rejectJob(job.id)} type="button">{text.reject}</button>
-                        <button className="orange-button" disabled={job.canAccept === false} onClick={() => acceptJob(job.id)} type="button">{text.acceptOrder}</button>
-                      </>
-                    ) : (
-                      <span className={`employee-status-chip status-${statusColorOf(job.state)}`}>{translateStatus(job.state)}</span>
-                    )}
-                  </div>
+                  {job.state === "OFFERED" && (
+                    <div className="courier-actions">
+                      <button className="light-button" onClick={() => rejectJob(job.id)} type="button">{text.reject}</button>
+                      <button className="orange-button" disabled={job.canAccept === false} onClick={() => acceptJob(job.id)} type="button">{text.acceptOrder}</button>
+                    </div>
+                  )}
                 </article>
               ))}
                 </>
@@ -1034,7 +1038,7 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                         type="file"
                       />
                       <em>{dashboard.data.employeeName}</em>
-                      <b>4.9 ★</b>
+                      <b>{ratingText} ★</b>
                     </div>
                     <div>
                       <span>Хүргэлтийн ажилтан</span>
@@ -1111,10 +1115,12 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                   <section className="employee-profile-rating-card" aria-label="Үнэлгээ">
                     <div>
                       <span>Дундаж үнэлгээ</span>
-                      <strong>4.9</strong>
-                      <small>128 үнэлгээ</small>
+                      <strong>{ratingText}</strong>
+                      <small>{ratings.count} үнэлгээ</small>
                     </div>
-                    <div className="employee-profile-stars" aria-label="4.9 од">★★★★★</div>
+                    <div className="employee-profile-stars" aria-label={`${ratingText} од`}>
+                      <span style={{ "--rated": `${ratings.average * 20}%` } as CSSProperties}>★★★★★</span>
+                    </div>
                   </section>
 
                   <section className="employee-profile-metrics" aria-label="Гүйцэтгэл">
@@ -1124,7 +1130,7 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                     </article>
                     <article>
                       <span>Идэвхтэй</span>
-                      <strong>{newJobs.length + deliveringJobs.length}</strong>
+                      <strong>{activeJobs.length}</strong>
                     </article>
                     <article>
                       <span>Орлого</span>
@@ -1135,13 +1141,13 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                   <section className="employee-profile-info" aria-label="Бүртгэлийн мэдээлэл">
                     <div>
                       <span>{text.identity}</span>
-                      <strong>{dashboard.data.verificationStatus}</strong>
+                      <strong className={isVerified ? "is-verified" : ""}>{isVerified ? "Баталгаажсан" : dashboard.data.verificationStatus}</strong>
                     </div>
                     <div>
                       <span>Ажлын төлөв</span>
                       <strong>{isOnline ? text.working : text.offWork}</strong>
                     </div>
-                    <p>{dashboard.data.verificationText}</p>
+                    {!isVerified && <p>{dashboard.data.verificationText}</p>}
                   </section>
 
                   <section className="employee-profile-info employee-verification-audit" aria-label="Verification log">
@@ -1158,21 +1164,18 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                   <section className="employee-profile-reviews" aria-label="Сүүлийн үнэлгээ">
                     <div className="employee-profile-section-title">
                       <h3>Сүүлийн үнэлгээ</h3>
-                      <button type="button">Бүгд</button>
                     </div>
-                    {[
-                      { name: "Номин Супермаркет", note: "Түргэн, найдвартай хүргэлт.", score: "5.0" },
-                      { name: "Хэрэглэгч", note: "Цагтаа ирсэн.", score: "4.8" },
-                    ].map((review) => (
-                      <article key={review.name}>
-                        <span>{review.name.slice(0, 1)}</span>
+                    {ratings.latest.map((rating) => (
+                      <article key={rating.id}>
+                        <span>Х</span>
                         <div>
-                          <strong>{review.name}</strong>
-                          <small>{review.note}</small>
+                          <strong>{rating.comment || "Хэрэглэгч"}</strong>
+                          <small>{rating.storeName} · {formatOrderDateTime(rating.createdAt)}</small>
                         </div>
-                        <b>{review.score} ★</b>
+                        <b>{rating.score} ★</b>
                       </article>
                     ))}
+                    {!ratings.latest.length && <p>Одоогоор үнэлгээ алга. Хэрэглэгч хүргэлтээ үнэлэхэд энд харагдана.</p>}
                   </section>
 
                   {onLogout && <button className="employee-profile-logout" onClick={onLogout} type="button">{text.logout}</button>}

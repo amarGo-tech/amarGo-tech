@@ -6,6 +6,7 @@ import {
   listOrderHistory,
   listStores,
   login,
+  rateOrder,
   register,
   receiveQpayCallback,
   showCurrentCustomerTracking,
@@ -24,6 +25,7 @@ export function registerCustomerRoutes(app, { basePath = "/api/customer" } = {})
   app.get(`${basePath}/payments/qpay/callback`, asyncHandler(receiveQpayCallback));
   app.post(`${basePath}/payments/qpay/check`, requireAuth, asyncHandler(checkQpayPayment));
   app.get(`${basePath}/orders/history`, requireAuth, asyncHandler(listOrderHistory));
+  app.post(`${basePath}/orders/:orderId/rating`, requireAuth, asyncHandler(rateOrder));
   app.get(`${basePath}/orders/current/tracking`, requireAuth, asyncHandler(showCurrentCustomerTracking));
   app.get(`${basePath}/notifications`, requireAuth, asyncHandler(listCustomerNotifications));
   app.post(`${basePath}/notifications/read`, requireAuth, asyncHandler(markCustomerNotificationsRead));

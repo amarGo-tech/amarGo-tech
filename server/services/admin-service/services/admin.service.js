@@ -9,6 +9,8 @@ import {
   deletePlatformStore,
   extendPlatformStoreSubscription,
   getAdminDashboardStats,
+  getOrderSales,
+  getPlatformRatings,
   listPlatformEmployees,
   listPlatformStores,
   listRecentDeliveryAssignments,
@@ -20,7 +22,6 @@ const emptyStats = {
   activeDeliveries: 0,
   pendingPickups: 0,
   tenants: 0,
-  creditedRevenueMnt: 0n,
   subscriptionRevenueMnt: 0n,
   subscriptionMonthMnt: 0n,
   subscriptionPayments: 0,
@@ -54,13 +55,17 @@ async function loadAdminDashboard() {
   let queue = [];
   let stores = [];
   let employees = [];
+  let sales = { totalMnt: 0n, months: [] };
+  let ratings = { average: 0, count: 0 };
 
   try {
-    [stats, queue, stores, employees] = await Promise.all([
+    [stats, queue, stores, employees, sales, ratings] = await Promise.all([
       getAdminDashboardStats(),
       listRecentDeliveryAssignments({ limit: 8 }),
       listPlatformStores(),
       listPlatformEmployees(),
+      getOrderSales(),
+      getPlatformRatings(),
     ]);
   } catch (error) {
     console.warn("Admin dashboard cache loader fell back to empty data.", error.message);
@@ -118,7 +123,7 @@ async function loadAdminDashboard() {
       { label: "Active deliveries", value: String(stats.activeDeliveries), note: "now" },
       { label: "Pending pickups", value: String(stats.pendingPickups), note: "queue" },
       { label: "Tenant", value: String(stats.tenants), note: "total" },
-      { label: "Revenue", value: stats.creditedRevenueMnt.toString(), note: "MNT" },
+      { label: "Revenue", value: sales.totalMnt.toString(), note: "MNT" },
       { label: "Subscription revenue", value: stats.subscriptionRevenueMnt.toString(), note: "MNT" },
       { label: "Subscription month", value: stats.subscriptionMonthMnt.toString(), note: "MNT" },
       { label: "Subscription payments", value: String(stats.subscriptionPayments), note: "total" },
@@ -132,6 +137,8 @@ async function loadAdminDashboard() {
     })),
     stores: storeRows,
     employees: employeeRows,
+    salesByMonth: sales.months.map(({ month, amountMnt }) => ({ month, amountMnt: amountMnt.toString() })),
+    ratings,
     alerts: [],
   };
 }

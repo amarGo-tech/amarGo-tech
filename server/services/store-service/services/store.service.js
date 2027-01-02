@@ -1,6 +1,7 @@
 import { findAccountForNewRole, missingContact } from "@deliverhub/server-platform/auth/account-roles";
 import { appCache } from "@deliverhub/server-platform/cache/memory-cache";
 import { prisma } from "@deliverhub/server-platform/database/prisma";
+import { activeAssignmentStatuses, busyCourierWhere } from "@deliverhub/server-platform/dispatch/open-assignments";
 import { signJwt } from "@deliverhub/server-platform/http/jwt";
 import { bfsRouteKm } from "@deliverhub/server-platform/routing/grid-bfs";
 import {
@@ -172,14 +173,6 @@ const storeSubscriptionPlanCode = "store-monthly-50000";
 const storeSubscriptionAmountMnt = 50_000;
 const storeSubscriptionInvoiceTtlMs = 15 * 60 * 1000;
 const pendingSubscriptionInvoices = new Map();
-const activeAssignmentStatuses = [
-  "ACCEPTED",
-  "ARRIVING_PICKUP",
-  "PICKUP_VERIFICATION",
-  "PICKED_UP",
-  "IN_TRANSIT",
-  "ARRIVING_DROPOFF",
-];
 const routeProfiles = {
   WALK: {
     mode: "WALKING",
@@ -448,7 +441,7 @@ async function findAvailableEmployeesForOffer(transaction, { tenantId, vehicleTy
     ...(vehicleOnly ? { vehicleType: { in: vehicleTypes } } : {}),
     ...(excludedEmployeeIds.length ? { id: { notIn: excludedEmployeeIds } } : {}),
     assignments: {
-      none: busyAssignmentWhere(),
+      none: busyCourierWhere(),
     },
   });
 

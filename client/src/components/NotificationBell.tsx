@@ -100,7 +100,7 @@ export function NotificationBell({
       return [];
     }
   });
-  const inbox = useRealtimeResource<NotificationInbox>("/notifications", ["notifications.updated"], 5000);
+  const inbox = useRealtimeResource<NotificationInbox>("/notifications", ["notifications.updated"], 20_000);
   const { refetch } = inbox;
   const visibleInbox = localInbox ?? inbox.data;
   const scopedLocalItems = localItems.filter((item) => isForStore(item, storeId, storeName));
