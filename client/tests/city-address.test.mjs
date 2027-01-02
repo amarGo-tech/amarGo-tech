@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { describeCityPoint, fetchCityCell, namesBuilding } from "../src/shared/cityAddress.ts";
+import { describeCityPoint, fetchCityCell, namesBuilding, nearbyBuildings } from "../src/shared/cityAddress.ts";
 
 // A cell whose south-west corner is 47.90, 106.875. One building, a school
 // 100 m east of it and a street along its south side.
@@ -32,6 +32,22 @@ test("the number of a building that is only close is not given as the customer's
     "Тест дүүрэг, 7-р хороо, Тестийн гудамж, 44-р сургуулийн ойролцоо");
   assert.equal(describeCityPoint({ ...cell, places: [] }, at(1070, 1100)),
     "Тест дүүрэг, 7-р хороо, Тестийн гудамж, 12-р байрны ойролцоо");
+});
+
+test("between two buildings no number is given, but both are offered", () => {
+  const two = { ...cell, buildings: [["12-р байр", -1, square(1000, 1000, 20)], ["14-р байр", -1, square(1030, 1000, 20)]] };
+  const between = at(1022, 1010, 15);
+  assert.equal(describeCityPoint(two, between), "Тест дүүрэг, 7-р хороо, Тестийн гудамж, 44-р сургуулийн ойролцоо");
+  assert.deepEqual(nearbyBuildings(two, between), ["12-р байр", "14-р байр"]);
+  assert.match(describeCityPoint(two, at(1005, 1010, 15)), /, 12-р байр,/);
+});
+
+test("the numbers of the state and of the map are offered together, the closest first", () => {
+  const named = { ...cell, buildings: [["Тест гарден, 12-р байр", -1, square(1000, 1000, 20)]] };
+  const registered = [{ building: "12/3 байр", metres: 2 }, { building: "12-р байр", metres: 6 }, { building: "16А байр", metres: 18 }];
+  assert.deepEqual(nearbyBuildings(named, at(1027, 1010, 15), registered), ["12/3 байр", "Тест гарден, 12-р байр", "16А байр"]);
+  assert.deepEqual(nearbyBuildings(null, at(1027, 1010, 15), registered), ["12/3 байр", "12-р байр", "16А байр"]);
+  assert.deepEqual(nearbyBuildings(named, at(1027, 1010, 182), registered), []);
 });
 
 test("what customers wrote here before completes the address where the map has no number", () => {
@@ -69,6 +85,8 @@ test("nothing is invented far away from everything that is mapped", () => {
 test("an address beside a building does not name the customer's building", () => {
   for (const text of ["Тестийн гудамж, 12-р байр, 44-р сургуулийн ойролцоо", "12/3 байр, 45 тоот", "Хайрхан 4 гудамж, 123 тоот"]) assert.ok(namesBuilding(text), text);
   for (const text of ["", "Тестийн гудамж, 12-р байрны ойролцоо", "Тест дүүрэг, 7-р хороо"]) assert.ok(!namesBuilding(text), text);
+  for (const unit of ["Тест хотхон 12/3 байр 45 тоот", "12/3-р байр, 2-р орц", "12/3r bair"]) assert.ok(namesBuilding("", unit), unit);
+  for (const unit of ["2-р орц 3 давхар 45 тоот", "45", "12-р байрны ард"]) assert.ok(!namesBuilding("Тестийн гудамж", unit), unit);
 });
 
 test("the lookup asks only for a file of this site, without the customer's coordinates", async () => {

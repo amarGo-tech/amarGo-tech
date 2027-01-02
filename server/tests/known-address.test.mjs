@@ -30,18 +30,18 @@ test("the customer's own newest address at this spot is given back in full", () 
     row("me", "Тест дүүрэг, 7-р хороо · Тест хотхон, 12/3 байр, 45 тоот", 20),
     row("me", "Тест дүүрэг · 99-р байр, 1 тоот", 10),
   ];
-  assert.deepEqual(knownAddress(rows, { userId: "me", ...spot }), { estate: "Тест хотхон", building: "12/3 байр", khoroo: 7, unit: "45 тоот" });
+  assert.deepEqual(knownAddress(rows, { userId: "me", ...spot }), { estate: "Тест хотхон", building: "12/3 байр", khoroo: 7, unit: "45 тоот", own: true });
 });
 
 test("an address far from here is not used", () => {
-  assert.deepEqual(knownAddress([row("me", "Тест · 12/3 байр, 45 тоот", 90)], { userId: "me", ...spot }), { estate: "", building: "", khoroo: null, unit: "" });
+  assert.deepEqual(knownAddress([row("me", "Тест · 12/3 байр, 45 тоот", 90)], { userId: "me", ...spot }), { estate: "", building: "", khoroo: null, unit: "", own: false });
 });
 
 test("another customer's building counts only when two people agree, and never with the door", () => {
   const one = row("a", "Тест дүүрэг, 9-р хороо · Тест хотхон, 12/3 байр, 45 тоот", 10);
-  assert.deepEqual(knownAddress([one, { ...one }], { userId: "me", ...spot }), { estate: "", building: "", khoroo: null, unit: "" });
+  assert.deepEqual(knownAddress([one, { ...one }], { userId: "me", ...spot }), { estate: "", building: "", khoroo: null, unit: "", own: false });
   const two = row("b", "ТЕСТ хотхон 12/3 байр · 3-р орц, 7 тоот", 15);
-  assert.deepEqual(knownAddress([one, two], { userId: "me", ...spot }), { estate: "Тест хотхон", building: "12/3 байр", khoroo: null, unit: "" });
+  assert.deepEqual(knownAddress([one, two], { userId: "me", ...spot }), { estate: "Тест хотхон", building: "12/3 байр", khoroo: null, unit: "", own: false });
 });
 
 test("of two agreed buildings the closer one is named", () => {

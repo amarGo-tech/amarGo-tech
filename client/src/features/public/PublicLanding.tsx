@@ -5,7 +5,7 @@ import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { useRef } from "react";
 import { createPortal } from "react-dom";
 import { createCameraSession } from "../../shared/cameraSession";
-import { describeCityPoint, fetchCityCell, namesBuilding, type KnownAddress } from "../../shared/cityAddress";
+import { describeCityPoint, fetchCityCell, namesBuilding, nearbyBuildings, type CityCell, type KnownAddress } from "../../shared/cityAddress";
 import { fetchDetailedAddress, locationHelp, watchAccurateLocation } from "../../shared/deliveryLocation";
 import { gatewayFetch } from "../../shared/gatewayFetch";
 import { createResourceRefresh, RateLimitError } from "../../shared/resourceRefresh";
@@ -1047,6 +1047,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const addressLookupRef = useRef<AbortController | null>(null);
   const autoAddressRef = useRef("");
   const knownAddressRef = useRef<KnownAddress | null>(null);
+  const addressSpotRef = useRef<{ cell: CityCell; point: GeoLocation } | null>(null);
   useEffect(() => () => {
     stopGpsRef.current?.();
     addressLookupRef.current?.abort();
@@ -1055,6 +1056,8 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const [checkoutPhone, setCheckoutPhone] = useState("");
   const [addressLookupLoading, setAddressLookupLoading] = useState(false);
   const [locationImproving, setLocationImproving] = useState(false);
+  const [buildingLookup, setBuildingLookup] = useState(false);
+  const [buildingChoices, setBuildingChoices] = useState<string[]>([]);
   const [addressError, setAddressError] = useState("");
   const [checkoutError, setCheckoutError] = useState("");
   const [notice, setNotice] = useState("");
@@ -1461,6 +1464,8 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   );
   const marketProducts = allMarketProducts;
 
+  // The address does not say which building it is, and no answer is on the way.
+  const asksBuilding = Boolean(location && addressText.trim()) && !buildingLookup && !namesBuilding(addressText, addressUnit);
   const selectedItems = useMemo(
     () => allMarketProducts
       .map((product) => ({ ...product, quantity: cart[product.id] ?? 0 }))
@@ -1873,25 +1878,28 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     }
   }
 
+  // Only text that we filled ourselves is replaced, never what the customer typed.
+  function showAddress(text: string) {
+    const previous = autoAddressRef.current;
+    autoAddressRef.current = text;
+    setAddressText((current) => (!current.trim() || current === previous ? text : current));
+    setAddressLabel(text || "Хаягийн нэр олдсонгүй. Дүүрэг, хороо, гудамжаа гараар бичнэ үү.");
+  }
+
   // Answers whether the address field is filled. A better fix whose lookup fails
   // keeps what the first one gave.
   async function fillAddressFromPoint(point: GeoLocation, filled: boolean) {
     addressLookupRef.current?.abort();
     const controller = new AbortController();
     addressLookupRef.current = controller;
+    const late = new Promise<null>((resolve) => { controller.signal.addEventListener("abort", () => resolve(null)); });
     const timeout = window.setTimeout(() => controller.abort(), 12000);
-    // Only text that we filled ourselves is replaced, never what the customer typed.
-    const show = (text: string) => {
-      const previous = autoAddressRef.current;
-      autoAddressRef.current = text;
-      setAddressText((current) => (!current.trim() || current === previous ? text : current));
-      setAddressLabel(text || "Хаягийн нэр олдсонгүй. Дүүрэг, хороо, гудамжаа гараар бичнэ үү.");
-    };
-    // Asked at the same time: what customers wrote here before names the building
-    // where the map does not.
+    // Asked at the same time: what customers wrote here before, and the numbers
+    // of the state, name the building where the map does not.
     const asked = session
-      ? apiPost<KnownAddress & { unit: string }>("/customer/addresses/known", { latitude: point.latitude, longitude: point.longitude }, session.token).catch(() => null)
+      ? Promise.race([late, apiPost<KnownAddress & { unit: string }>("/customer/addresses/known", { latitude: point.latitude, longitude: point.longitude, accuracy: point.accuracy }, session.token).catch(() => null)])
       : Promise.resolve(null);
+    setBuildingLookup(true);
     try {
       // The map of the city comes with the app; the outside lookup is for the countryside.
       const cell = await fetchCityCell(point, controller.signal).catch(() => null);
@@ -1900,17 +1908,33 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
       if (addressLookupRef.current !== controller) return filled;
       setAddressLookupLoading(false);
       setLoading(false);
-      if (found || !filled) show(found);
+      if (found || !filled) showAddress(found);
 
       const known = await asked;
-      if (addressLookupRef.current !== controller || !known) return filled || Boolean(found);
+      if (addressLookupRef.current !== controller) return filled || Boolean(found);
+      addressSpotRef.current = cell && { cell, point };
+      setBuildingChoices(nearbyBuildings(cell, point, known?.nearby));
+      if (!known) return filled || Boolean(found);
       knownAddressRef.current = known;
       const exact = describe(known) || [found, known.estate, known.building].filter(Boolean).join(", ");
-      if (exact && exact !== found) show(exact);
+      if (exact && exact !== found) showAddress(exact);
       if (known.unit) setAddressUnit((current) => (current.trim() ? current : known.unit));
       return filled || Boolean(exact);
     } finally {
       window.clearTimeout(timeout);
+      if (addressLookupRef.current === controller) setBuildingLookup(false);
+    }
+  }
+
+  function chooseBuilding(building: string) {
+    // The customer has decided, so a later fix must not change it.
+    stopLocating();
+    const spot = addressSpotRef.current;
+    if (spot && addressText === autoAddressRef.current) {
+      const known = knownAddressRef.current ?? { estate: "", building: "", khoroo: null };
+      showAddress(describeCityPoint(spot.cell, spot.point, { ...known, building }));
+    } else {
+      setAddressText([addressText.trim(), building].filter(Boolean).join(", "));
     }
   }
 
@@ -1920,6 +1944,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     addressLookupRef.current?.abort();
     addressLookupRef.current = null;
     setLocationImproving(false);
+    setBuildingLookup(false);
     setAddressLookupLoading(false);
   }
 
@@ -1934,6 +1959,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     setAddressLookupLoading(true);
     setLocationImproving(true);
     setAddressError("");
+    setBuildingChoices([]);
     knownAddressRef.current = null;
     let filled = false;
     stopGpsRef.current = watchAccurateLocation({
@@ -2329,7 +2355,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                 <span className="landing-order-store-icon" aria-hidden="true">{orderIconFor(order)}</span>
                 <div>
                   <strong>{order.storeName}</strong>
-                  <small>#{order.orderNo.slice(-6)} · {new Date(order.createdAt).toLocaleString("mn-MN")}</small>
+                  <small>#{order.orderNo.slice(-6)} · {new Date(order.createdAt).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short" }).replaceAll("-", ".")}</small>
                 </div>
                 <b>{translateStatus(order.statusLabel)}</b>
               </div>
@@ -3076,7 +3102,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                       <span role="status">
                         {!location ? "Байршлаа авна уу." : addressLabel === addressText ? "Хаягийг доор бөглөлөө." : addressLabel}
                         {location?.accuracy ? ` (±${Math.round(location.accuracy)} м)` : ""}
-                        {locationImproving && location && !addressLookupLoading ? " Нарийвчилж байна…" : ""}
+                        {(locationImproving || buildingLookup) && location && !addressLookupLoading ? " Нарийвчилж байна…" : ""}
                       </span>
                       {addressLookupLoading ? (
                         <div className="landing-address-loading" role="status">
@@ -3097,8 +3123,19 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                                 placeholder="Дүүрэг, хороо, гудамж"
                               />
                             </span>
-                            <small>Газрын зураг: © <a href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">OpenStreetMap</a></small>
+                            <small>
+                              Газрын зураг: © <a href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">OpenStreetMap</a>
+                              {" · "}Байрны дугаар: <a href="https://address.gazar.gov.mn" rel="noreferrer" target="_blank">Хаягийн систем</a>
+                            </small>
                           </label>
+                          {asksBuilding && buildingChoices.length ? (
+                            <ul className="landing-address-choices" aria-label="Байраа сонгох">
+                              <li>Аль байр вэ?</li>
+                              {buildingChoices.map((building) => (
+                                <li key={building}><button onClick={() => chooseBuilding(building)} type="button">{building}</button></li>
+                              ))}
+                            </ul>
+                          ) : null}
                           <label>
                             Хотхон, байр, орц, тоот
                             <input
@@ -3106,8 +3143,13 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                               onChange={(event) => setAddressUnit(event.target.value)}
                               placeholder="Өнөр хотхон, 12/3 байр, 45 тоот"
                             />
-                            {location && addressText.trim() && !namesBuilding(addressText) && !namesBuilding(addressUnit) ? (
-                              <small>Энэ байрны дугаар газрын зурагт алга. Хотхон, байраа нэг удаа бичээрэй, дараагийн захиалгад өөрөө бөглөгдөнө.</small>
+                            {asksBuilding && !buildingChoices.length ? (
+                              <small>
+                                {Number(location?.accuracy) > 50
+                                  ? `Байршлын нарийвчлал ±${Math.round(Number(location?.accuracy))} м тул байрыг чинь таньж чадсангүй.`
+                                  : "Энэ байрны дугаар газрын зурагт алга."}
+                                {" "}Хотхон, байраа нэг удаа бичээрэй, дараагийн захиалгад өөрөө бөглөгдөнө.
+                              </small>
                             ) : null}
                           </label>
                       {addressError ? <p role="alert">{addressError}</p> : null}

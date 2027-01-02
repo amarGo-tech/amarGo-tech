@@ -88,8 +88,44 @@ function nearest<T extends unknown[]>(items: T[], x: number, y: number, handicap
   return best;
 }
 
-// What customers wrote at this spot before; see known-address.js of the customer service.
-export type KnownAddress = { estate: string; building: string; khoroo: number | null };
+// What customers wrote at this spot before, and the building numbers of the
+// state; see known-address.js and official-address.js of the customer service.
+export type KnownAddress = {
+  estate: string;
+  building: string;
+  khoroo: number | null;
+  nearby?: Array<{ building: string; metres: number }>;
+};
+
+// The mapped buildings that have a number, closest first.
+const numberedBuildings = (cell: CityCell, x: number, y: number, reach: number) => cell.buildings
+  .map(([building, , shape]) => ({ building, metres: metresTo(shape, x, y) }))
+  .filter(({ metres }) => metres <= reach)
+  .sort((a, b) => a.metres - b.metres);
+
+// The number of a building is given as the customer's own only when no other
+// building could be meant: a neighbour's number is worse than none.
+function certainBuilding(cell: CityCell, x: number, y: number, accuracy: number) {
+  if (accuracy > 50) return "";
+  const [closest, ...others] = numberedBuildings(cell, x, y, 60);
+  const next = others.find(({ building }) => building !== closest.building);
+  return closest?.metres <= 5 && (next?.metres ?? Infinity) - closest.metres >= accuracy ? closest.building : "";
+}
+
+// Otherwise the customer chooses from these.
+export function nearbyBuildings(cell: CityCell | null, location: DeliveryLocation, registered: KnownAddress["nearby"] = []) {
+  const accuracy = location.accuracy ?? 0;
+  if (accuracy > 50) return [];
+  const { x, y } = cellOf(location);
+  const mapped = cell ? numberedBuildings(cell, x, y, Math.max(20, Math.min(accuracy * 1.5, 45))) : [];
+  const choices = new Map<string, string>();
+  for (const { building } of [...registered, ...mapped].sort((a, b) => a.metres - b.metres)) {
+    // "Ривер гарден, 12-р байр" and "12-р байр" are the same; the longer name says more.
+    const number = building.split(", ").at(-1)!.toUpperCase().replace(/-Р|БАЙР|\s/g, "");
+    if (building.length > (choices.get(number)?.length ?? 0)) choices.set(number, building);
+  }
+  return [...choices.values()].slice(0, 4);
+}
 
 // "Баянзүрх дүүрэг, 16-р хороо, Дандар баатарын гудамж, 38А байр". Without a
 // building number at this spot, the best known place beside it is named.
@@ -105,9 +141,7 @@ export function describeCityPoint(cell: CityCell, location: DeliveryLocation, kn
   const near: string[] = [];
   // A rough fix (a laptop, say) only says which neighbourhood this is.
   const rough = accuracy > 500;
-  // Next door is certain only as far as the fix itself is.
-  const atBuilding = building && accuracy <= 50 && building.metres <= Math.max(20, Math.min(accuracy * 1.5, 35));
-  const buildingName = known?.building || (atBuilding ? building.item[0] : "");
+  const buildingName = known?.building || certainBuilding(cell, x, y, accuracy);
   if (!rough) {
     const ownStreet = building && building.metres <= 150 ? cell.streets[building.item[1]] : undefined;
     const street = ownStreet ?? (road && road.metres <= 200 ? cell.streets[road.item[0]] : undefined);
@@ -136,8 +170,10 @@ export function describeCityPoint(cell: CityCell, location: DeliveryLocation, kn
   return [...new Set([...area, ...near])].filter(Boolean).join(", ");
 }
 
-// Whether an address says which building it is, not only what is beside it.
-export const namesBuilding = (address: string) => /(?:байр|тоот)(?=\s*(?:,|$))/i.test(address);
+// Whether an address says which building it is, not only what is beside it. In
+// the field for entrance and door, a door alone does not.
+export const namesBuilding = (address: string, unit = "") => /(?:байр|тоот)(?=\s*(?:,|$))/i.test(address)
+  || /\d\S*\s*(?:байр|bair)(?![a-zа-яөүё])/i.test(unit);
 
 // Nothing outside the city, where no file was published.
 export async function fetchCityCell(location: DeliveryLocation, signal: AbortSignal, fetchImpl: typeof fetch = fetch) {

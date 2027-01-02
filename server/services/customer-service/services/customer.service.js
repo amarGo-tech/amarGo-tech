@@ -19,6 +19,7 @@ import { customerEventBus } from "../messaging.js";
 import { findAddressesAround, findCustomerOrderHistory, findCustomerWithLatestOrder, findDeliveredOrder } from "../repositories/customer.repository.js";
 import { formatTrackingTime, maskPhone } from "../utils/customer-formatting.js";
 import { knownAddress } from "../utils/known-address.js";
+import { buildingsAround } from "../utils/official-address.js";
 import { checkQpayInvoice, createQpayInvoice, isQpayConfigured } from "./qpay.service.js";
 
 const demoTenantSlug = "deliverhub-public";
@@ -1007,7 +1008,11 @@ export async function findKnownAddress(userId, input = {}) {
   if (!(Math.abs(point.latitude) <= 85) || !(Math.abs(point.longitude) <= 180)) {
     throw createHttpError(400, "Байршил буруу байна.");
   }
-  return knownAddress(await findAddressesAround(userId, point, 120), { userId, ...point });
+  const known = knownAddress(await findAddressesAround(userId, point, 120), { userId, ...point });
+  // The customer's own words need no second opinion.
+  if (known.own) return { ...known, nearby: [] };
+  const { building, nearby } = await buildingsAround({ ...point, accuracy: Number(input.accuracy) });
+  return { ...known, building: building || known.building, nearby };
 }
 
 export async function rateDelivery(userId, orderId, input = {}) {

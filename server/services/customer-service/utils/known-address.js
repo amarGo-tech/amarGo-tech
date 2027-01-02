@@ -93,5 +93,6 @@ export function knownAddress(rows, { userId, latitude, longitude }) {
     building: own?.building || agreed("building", 40),
     khoroo: own?.khoroo ?? null,
     unit: own?.unit ?? "",
+    own: Boolean(own?.building),
   };
 }
