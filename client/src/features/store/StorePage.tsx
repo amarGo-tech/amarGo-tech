@@ -2,14 +2,16 @@ import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 
 import { InteractiveRouteMap, type RouteMapLine, type RouteMapMarker } from "../../components/InteractiveRouteMap";
 import { NotificationBell, type NotificationItem } from "../../components/NotificationBell";
 import { StateBlock } from "../../components/StateBlock";
+import { WalletHistory, WalletPayout } from "../../components/WalletPanels";
 import { postJson } from "../../shared/api";
 import { useApiResource } from "../../shared/useApiResource";
 import { nominStoreProfile } from "../../shared/nominCatalog";
 import { isMarketCategory } from "../../shared/marketCategories";
 import { ConfirmDeleteModal, emptyProfile, ProductFormModal, readStored, StoreSettingsPanel, writeStored, type ProductItem, type StoreProfile } from "./StoreEditors";
-import { formatOrderDateTime } from "../../shared/orderStatus";
+import { formatOrderDateTime, translateStatus } from "../../shared/orderStatus";
 import type { StoreOrder } from "../../shared/types";
 import { useRealtimeResource } from "../../shared/useRealtimeResource";
+import { formatMnt, type Wallet } from "../../shared/wallet";
 
 type StoreDashboard = {
   orders: StoreOrder[];
@@ -144,10 +146,6 @@ function isDispatchStatusBeyondAccepted(status?: string | null) {
   return dispatchStatusesBeyondAccepted.includes(String(status));
 }
 
-function formatMnt(value: number | string) {
-  return `₮${Number(value || 0).toLocaleString("mn-MN")}`;
-}
-
 function moneyValue(value: number | string | undefined) {
   const amount = Number(String(value ?? "0").replace(/[^\d.-]/g, ""));
   return Number.isFinite(amount) ? amount : 0;
@@ -224,7 +222,8 @@ function readLocalOrders(store?: StoreIdentity): StoreOrder[] {
   try {
     const raw = localStorage.getItem(storeKey(localStoreOrdersKey, store));
     const orders = raw ? (JSON.parse(raw) as StoreOrder[]) : [];
-    return orders.filter((order) => isForStore(order, store));
+    // Earlier versions also turned messages without an order number into orders.
+    return orders.filter((order) => isForStore(order, store) && !order.id.startsWith("notif-"));
   } catch {
     return [];
   }
@@ -240,22 +239,16 @@ function amountFromNotification(body: string) {
   return fieldFromNotification(body, "Нийт дүн").replace(/\s*MNT\.?$/i, "").trim() || "0";
 }
 
+// "Талх x2 (5,000 MNT), Сүү x1 (3,200 MNT)"
 function itemsFromNotification(body: string) {
-  const rawItems = fieldFromNotification(body, "Бараа");
-  if (!rawItems) return [];
-  return rawItems.split(",").map((rawItem) => {
-    const trimmed = rawItem.trim();
-    const quantityMatch = trimmed.match(/\s+x\s*(\d+)$/i);
-    return {
-      name: trimmed.replace(/\s+x\s*\d+$/i, "").trim(),
-      quantity: quantityMatch?.[1],
-    };
-  }).filter((item) => item.name);
+  const items = fieldFromNotification(body, "Бараа").matchAll(/(.+?) x(\d+)(?: \(([\d,]+) MNT\))?(?:, |$)/g);
+  return [...items].map(([, name, quantity, amountMnt]) => ({ name, quantity, amountMnt }));
 }
 
-function notificationToOrder(item: NotificationItem, store?: StoreIdentity): StoreOrderView {
-  const orderIdMatch = `${item.title} ${item.body}`.match(/#([A-Za-z0-9-]+)/);
-  const id = orderIdMatch?.[1] ?? `notif-${item.id}`;
+// Only messages about an order carry its number.
+function notificationToOrder(item: NotificationItem, store?: StoreIdentity): StoreOrderView | null {
+  const id = item.body.match(/#([A-Za-z0-9-]+)/)?.[1];
+  if (!id) return null;
   return {
     id,
     status: storeOrderStatuses.paid,
@@ -305,8 +298,6 @@ const text = {
   edit: "\u0417\u0430\u0441\u0430\u0445",
   delete: "\u0423\u0441\u0442\u0433\u0430\u0445",
   page: "\u0425\u0443\u0443\u0434\u0430\u0441",
-  confirm: "\u0411\u0430\u0442\u0430\u043B\u0433\u0430\u0430\u0436\u0443\u0443\u043B\u0441\u0430\u043D",
-  reject: "\u0422\u0430\u0442\u0433\u0430\u043B\u0437\u0430\u0445",
   callCourier: "\u0425\u04AF\u0440\u0433\u044D\u043B\u0442 \u0434\u0443\u0443\u0434\u0430\u0445",
   urgentPending: "\u042F\u0430\u0440\u0430\u043B\u0442\u0430\u0439 \u0445\u04AF\u043B\u044D\u044D\u0433\u0434\u044D\u0436 \u0431\u0443\u0439",
   assign: "\u0425\u0443\u0432\u0430\u0430\u0440\u0438\u043B\u0430\u0445",
@@ -348,7 +339,6 @@ const storeOrderStatuses = {
   preparing: "PREPARING",
   prepared: "READY_FOR_PICKUP",
   courierCalled: "COURIER_ASSIGNED",
-  rejected: "PAYMENT_FAILED",
 };
 
 function storeOrderStatusLabel(status: string) {
@@ -360,19 +350,12 @@ function storeOrderStatusLabel(status: string) {
   if (status === "PICKUP_VERIFICATION") return "Хүргэлтийн ажилтан ирсэн - имэйлд ирсэн кодыг ажилтанд хэлнэ үү";
   if (status === "PICKED_UP" || status === "IN_TRANSIT") return "Хүргэлтэнд гарсан";
   if (status === "DELIVERED" || status === "COMPLETED") return "Захиалга дууссан";
-  if (status === storeOrderStatuses.rejected) return "Татгалзсан";
-  return status;
+  return translateStatus(status);
 }
 
 function displayStoreName(name?: string | null) {
   if (!name || name === "Номин Маркет") return nominStoreProfile.name;
   return name;
-}
-
-function orderLabel(index: number) {
-  if (index === 0) return "\u0428\u0438\u043D\u044D";
-  if (index === 1) return "\u0411\u044D\u043B\u0442\u0433\u044D\u0436 \u0431\u0430\u0439\u043D\u0430";
-  return "\u0425\u04AF\u0440\u0433\u044D\u043B\u0442\u044D\u0434 \u0433\u0430\u0440\u0441\u0430\u043D";
 }
 
 function longitudeToTileX(lng: number, zoomLevel: number) {
@@ -476,6 +459,7 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
   const [productPage, setProductPage] = useState(1);
   // Products and the store profile are saved on the server, so the market shows them.
   const catalog = useApiResource<StoreCatalog>("/catalog");
+  const wallet = useApiResource<Wallet>("/wallet", 30_000);
   const refetchCatalog = catalog.refetch;
   const [products, setProducts] = useState<ProductItem[]>([]);
   // undefined: form closed, null: adding a new product.
@@ -796,78 +780,32 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
   }
 
   async function runAction(label: string, target: string) {
-    const mappedStatus = label === text.confirm
-      ? storeOrderStatuses.preparing
-      : label === "Бэлтгэж дууссан"
-        ? storeOrderStatuses.prepared
-        : label === text.callCourier
-          ? storeOrderStatuses.courierCalled
-          : label === text.reject
-            ? storeOrderStatuses.rejected
-            : null;
+    const mappedStatus = label === "Бэлтгэж дууссан"
+      ? storeOrderStatuses.prepared
+      : label === text.callCourier
+        ? storeOrderStatuses.courierCalled
+        : null;
 
     if (mappedStatus) {
-      let usedLocalFallback = false;
-      const isPreparedAction = mappedStatus === storeOrderStatuses.prepared;
-      // Only orders that actually exist on the server (e.g. surfaced via a notification,
-      // or already in the dashboard list) can be advanced through the real workflow.
-      // Purely local orders (manual entries not yet persisted) fall back to an
-      // optimistic local-only update.
-      const isRealOrder = Boolean(dashboard.data?.orders.some((order) => order.id === target));
-      const orderSnapshot = localOrders.find((order) => order.id === target)
-        ?? dashboard.data?.orders.find((order) => order.id === target);
-      try {
-        if (!isRealOrder || label === text.reject) {
-          usedLocalFallback = true;
-        } else if (label === text.confirm) {
-          await postJson(`/orders/${target}/accept`);
+      // Orders typed in by hand exist only in this browser, so the server cannot advance them.
+      if (dashboard.data?.orders.some((order) => order.id === target)) {
+        try {
+          if (mappedStatus === storeOrderStatuses.prepared) {
+            await postJson(`/orders/${target}/prepared`);
+          } else {
+            const result = await postJson<StoreDispatchResponse>("/dispatch-request", { orderId: target });
+            setDispatchTrackings((current) => ({ ...current, [target]: trackingFromDispatch(result) }));
+          }
           void dashboard.refetch({ silent: true });
-        } else if (isPreparedAction) {
-          await postJson(`/orders/${target}/prepared`);
-          void dashboard.refetch({ silent: true });
-        } else if (label === text.callCourier) {
-          const result = await postJson<StoreDispatchResponse>("/dispatch-request", { orderId: target });
-          setDispatchTrackings((current) => ({ ...current, [target]: trackingFromDispatch(result) }));
-          void dashboard.refetch({ silent: true });
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "";
-        const canContinueLocally = label !== text.callCourier && !isPreparedAction && label !== text.confirm
-          && (message.startsWith("404:") || message.includes("Захиалга олдсонгүй"));
-        if (!canContinueLocally) {
+        } catch (error) {
           setNotice(error instanceof Error ? error.message : "Захиалгын төлөв шинэчлэхэд алдаа гарлаа.");
           window.setTimeout(() => setNotice(null), 2600);
           return;
         }
-        usedLocalFallback = true;
       }
 
       setLocalOrders((current) => {
-        const hasExistingOrder = current.some((order) => order.id === target);
-        const nextOrders = hasExistingOrder
-          ? current.map((order) => (order.id === target ? { ...order, status: mappedStatus } : order))
-          : usedLocalFallback
-            ? [{ ...(orderSnapshot ?? { id: target, amountMnt: "0", district: "Захиалгын мэдээлэл шинэчлэгдэж байна" }), status: mappedStatus }, ...current]
-            : current;
-        localStorage.setItem(storeKey(localStoreOrdersKey, store), JSON.stringify(nextOrders));
-        return nextOrders;
-      });
-      setNotice(`${label}: ${target} - ${text.actionDone}`);
-      window.setTimeout(() => setNotice(null), 2200);
-      return;
-    }
-
-    const nextStatus = label === text.confirm
-      ? "Дэлгүүр хүлээж авлаа - унаанд тавихад бэлэн"
-      : label === text.callCourier
-        ? "Унаанд тавилаа - courier assignment хүлээгдэж байна"
-        : label === text.reject
-          ? "Татгалзсан"
-          : null;
-
-    if (nextStatus) {
-      setLocalOrders((current) => {
-        const nextOrders = current.map((order) => (order.id === target ? { ...order, status: nextStatus } : order));
+        const nextOrders = current.map((order) => (order.id === target ? { ...order, status: mappedStatus } : order));
         localStorage.setItem(storeKey(localStoreOrdersKey, store), JSON.stringify(nextOrders));
         return nextOrders;
       });
@@ -878,14 +816,19 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
   }
 
   function handleNotificationSelect(item: NotificationItem) {
+    if (item.title.startsWith("Мөнгө ")) {
+      setActiveTab("payment");
+      return;
+    }
     const order = notificationToOrder(item, store);
+    setActiveTab("orders");
+    if (!order) return;
     setLocalOrders((current) => {
       const nextOrders = [order, ...current.filter((currentOrder) => currentOrder.id !== order.id)];
       localStorage.setItem(storeKey(localStoreOrdersKey, store), JSON.stringify(nextOrders));
       return nextOrders;
     });
     setSelectedOrderId(order.id);
-    setActiveTab("orders");
     setNotice("Шинэ захиалга Захиалга цэс рүү орлоо.");
     window.setTimeout(() => setNotice(null), 2200);
   }
@@ -1215,7 +1158,7 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
                 <h3>{displayStoreName(selectedOrder.storeName ?? store?.storeName)}</h3>
                 <p>{storeOrderStatusLabel(String(selectedStatus))}</p>
               </div>
-              <strong>{selectedOrder.amountMnt} MNT</strong>
+              <strong>{formatMnt(moneyValue(selectedOrder.amountMnt))}</strong>
             </div>
             <div className="store-order-focus-grid">
               <section>
@@ -1270,30 +1213,24 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
                 <button onClick={() => runAction(preparedLabel, selectedOrder.id)} type="button">{preparedLabel}</button>
               ) : [storeOrderStatuses.paid, storeOrderStatuses.confirmed].includes(String(selectedStatus)) ? (
                 <button onClick={() => runAction(preparedLabel, selectedOrder.id)} type="button">{preparedLabel}</button>
-              ) : (
-                <>
-                  <button onClick={() => runAction(text.confirm, selectedOrder.id)} type="button">{text.confirm}</button>
-                  <button onClick={() => runAction(text.reject, selectedOrder.id)} type="button">{text.reject}</button>
-                </>
-              )}
+              ) : null}
             </div>
           </section>
         )}
         <div className="store-dash-order-list">
-          {orders.map((order, index) => (
+          {orders.map((order) => (
             <section
               className={order.id === selectedOrder?.id ? "highlight" : ""}
               key={order.id}
               onClick={() => setSelectedOrderId(order.id)}
             >
               <div>
-                <span>#{index + 1}</span>
-                <em>{orderLabel(index)}</em>
+                <span>#{order.id.slice(-6)}</span>
                 {order.orderTime && <time>{formatOrderDateTime(order.orderTime)}</time>}
               </div>
               <strong>{order.district}</strong>
               <p>{storeOrderStatusLabel(liveStatusForOrder(order))}</p>
-              <b>{order.amountMnt} MNT</b>
+              <b>{formatMnt(moneyValue(order.amountMnt))}</b>
               <div>
                 {isOrderBeyondDispatch(order) ? null : liveStatusForOrder(order) === storeOrderStatuses.preparing ? (
                   <button onClick={() => runAction(preparedLabel, order.id)} type="button">{preparedLabel}</button>
@@ -1303,14 +1240,7 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
                   <button onClick={() => runAction(text.callCourier, order.id)} type="button">{text.callCourier}</button>
                 ) : liveStatusForOrder(order) === storeOrderStatuses.courierCalled ? (
                   <button disabled type="button">Хүргэлт дуудсан</button>
-                ) : index === 0 ? (
-                  <>
-                    <button onClick={() => runAction(text.confirm, order.id)} type="button">{text.confirm}</button>
-                    <button onClick={() => runAction(text.reject, order.id)} type="button">{text.reject}</button>
-                  </>
-                ) : (
-                  <button onClick={() => runAction(text.confirm, order.id)} type="button">{text.confirm}</button>
-                )}
+                ) : null}
               </div>
             </section>
           ))}
@@ -1531,8 +1461,39 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
     );
   }
 
+  function renderWallet() {
+    return (
+      <section className="store-sub-card" aria-label="Миний орлого">
+        <StateBlock loading={wallet.loading} error={wallet.error} empty={!wallet.data}>
+          {wallet.data && (
+            <>
+              <div className="store-sub-summary">
+                <span>Миний орлого · татах боломжтой</span>
+                <strong>{formatMnt(wallet.data.balanceMnt)}</strong>
+              </div>
+              <p className="store-sub-hint">
+                Барааны үнэ захиалга хүргэгдмэгц энд орно. Хүргэгдээгүй байгаа: {formatMnt(wallet.data.pendingMnt)}
+              </p>
+              <WalletPayout onSent={() => wallet.refetch({ silent: true })} wallet={wallet.data} />
+              <WalletHistory wallet={wallet.data} />
+            </>
+          )}
+        </StateBlock>
+      </section>
+    );
+  }
+
+  // An order opened from a message brings its address and items, the server knows the amount.
+  function allOrders(data: StoreDashboard): StoreOrderView[] {
+    const opened = localOrders.map((order) => {
+      const live = data.orders.find((item) => item.id === order.id);
+      return live ? { ...order, amountMnt: live.amountMnt, status: live.status } : order;
+    });
+    return [...opened, ...data.orders.filter((order) => !localOrders.some((localOrder) => localOrder.id === order.id))];
+  }
+
   function renderOverview(data: StoreDashboard) {
-    const orders = [...localOrders, ...data.orders.filter((order) => !localOrders.some((localOrder) => localOrder.id === order.id))];
+    const orders = allOrders(data);
     const pendingOrders = orders.filter((order) => order.status !== "DELIVERED").length || orders.length;
 
     return (
@@ -1552,13 +1513,13 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
             </div>
             <div className="store-mobile-delivery-list">
               {orders.slice(0, 3).map((order, index) => (
-                <button key={order.id} onClick={() => runAction(text.callCourier, order.id)} type="button">
+                <button key={order.id} onClick={() => { setSelectedOrderId(order.id); setActiveTab("orders"); }} type="button">
                   <span className={`store-mobile-state-dot state-${index}`} aria-hidden="true" />
                   <div>
                     <strong>#{order.id}</strong>
                     <em>{order.district}</em>
                   </div>
-                  <b>{orderLabel(index)}</b>
+                  <b>{translateStatus(order.status)}</b>
                 </button>
               ))}
             </div>
@@ -1579,7 +1540,7 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
             <h2>{text.activeDelivery}</h2>
             <span>{data.activeOrder ? "1" : "0"}</span>
           </div>
-          <strong className="store-dash-big">{data.activeOrder?.amountMnt ?? "0"} MNT</strong>
+          <strong className="store-dash-big">{formatMnt(data.activeOrder?.amountMnt ?? 0)}</strong>
           <p>{data.activeOrder?.note ?? text.orderBoard}</p>
         </article>
       </section>
@@ -1587,22 +1548,18 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
   }
 
   function dashboardStats(data: StoreDashboard) {
-    const orders = [...localOrders, ...data.orders.filter((order) => !localOrders.some((localOrder) => localOrder.id === order.id))];
+    const orders = allOrders(data);
     const activeOrders = orders.filter((order) => !["DELIVERED", "COMPLETED", "PAYMENT_FAILED", "REJECTED", "CANCELLED"].includes(String(order.status)));
-    const paidOrders = orders.filter((order) => ["PAID", "CONFIRMED", "PREPARING", "READY_FOR_PICKUP", "COURIER_ASSIGNED"].includes(String(order.status)));
     const activeDeliveries = orders.filter((order) => {
       const tracking = preferredTracking(order.deliveryTracking ?? null, dispatchTrackings[order.id]);
       return Boolean(tracking && isActiveDispatchStatus(tracking.status));
     });
-    const revenueMnt = orders.reduce((sum, order) => sum + moneyValue(order.amountMnt), 0);
     const lowStockCount = products.filter((product) => product.stockCount > 0 && product.stockCount <= 12).length;
     const outOfStockCount = products.filter((product) => product.stockCount <= 0).length;
 
     return {
       orderCount: orders.length,
       orderMeta: `${activeOrders.length} идэвхтэй`,
-      revenue: formatMnt(revenueMnt),
-      revenueMeta: `${paidOrders.length} төлбөртэй`,
       activeDeliveryCount: activeDeliveries.length,
       activeDeliveryMeta: `${activeOrders.length} захиалга нээлттэй`,
       productCount: products.length,
@@ -1681,7 +1638,11 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
                   return (
                     <section className="store-dash-stats">
                       <article><span>{text.todayOrders}</span><strong>{stats.orderCount}</strong><em>{stats.orderMeta}</em></article>
-                      <article><span>{text.revenue}</span><strong>{stats.revenue}</strong><em>{stats.revenueMeta}</em></article>
+                      <article>
+                        <span>{text.revenue}</span>
+                        <strong>{formatMnt(wallet.data?.earnedMnt ?? 0)}</strong>
+                        <button onClick={() => setActiveTab("payment")} type="button">Данс руу татах</button>
+                      </article>
                       <article><span>{text.activeDelivery}</span><strong>{stats.activeDeliveryCount}</strong><em>{stats.activeDeliveryMeta}</em></article>
                       <article><span>{text.stock}</span><strong>{stats.productCount}</strong><em>{stats.productMeta}</em></article>
                     </section>
@@ -1689,7 +1650,7 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
                 })()}
 
                 {activeTab === "overview" && renderOverview(dashboard.data)}
-                {activeTab === "orders" && renderOrders([...localOrders, ...dashboard.data.orders.filter((order) => !localOrders.some((localOrder) => localOrder.id === order.id))])}
+                {activeTab === "orders" && renderOrders(allOrders(dashboard.data))}
                 {activeTab === "products" && renderProducts()}
                 {activeTab === "reports" && renderSimple(text.reportTitle)}
                 {activeTab === "settings" && (
@@ -1697,6 +1658,7 @@ export function StorePage({ onLogout, store }: { onLogout?: () => void; store?: 
                     ? <StoreSettingsPanel onSave={saveProfile} profile={{ ...profile, name: storeName }} title={text.settingsTitle} />
                     : <p>{catalog.error ?? "Уншиж байна..."}</p>
                 )}
+                {activeTab === "payment" && renderWallet()}
                 {activeTab === "payment" && renderSubscriptionPayment(dashboard.data)}
               </>
             )}

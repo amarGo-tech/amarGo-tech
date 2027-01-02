@@ -6,11 +6,13 @@ import {
   deleteEmployee,
   deleteStore,
   extendStoreSubscription,
+  finishPayoutRequest,
   loginAdmin,
   logoutAdmin,
   registerAdmin,
   showAdminDashboard,
   showAdminSession,
+  showPayouts,
   updateEmployee,
   updateAdminProfile,
   updateStore,
@@ -25,6 +27,8 @@ export function registerAdminRoutes(app, { basePath = "/api/admin" } = {}) {
   app.post(`${basePath}/auth/logout`, asyncHandler(logoutAdmin));
   app.post(`${basePath}/auth/profile`, asyncHandler(updateAdminProfile));
   app.get(`${basePath}/dashboard`, asyncHandler(requirePlatformAdmin(showAdminDashboard)));
+  app.get(`${basePath}/payouts`, asyncHandler(requirePlatformAdmin(showPayouts)));
+  app.post(`${basePath}/payouts/:payoutId`, asyncHandler(requirePlatformAdmin(finishPayoutRequest)));
   app.post(`${basePath}/stores/activate-all`, asyncHandler(requirePlatformAdmin(activateAllSubscriptions)));
   app.post(`${basePath}/stores`, asyncHandler(requirePlatformAdmin(createStore)));
   app.post(`${basePath}/stores/:storeId/subscription`, asyncHandler(requirePlatformAdmin(extendStoreSubscription)));

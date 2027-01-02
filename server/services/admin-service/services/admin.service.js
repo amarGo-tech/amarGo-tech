@@ -1,4 +1,6 @@
 import { appCache } from "@deliverhub/server-platform/cache/memory-cache";
+import { prisma } from "@deliverhub/server-platform/database/prisma";
+import { finishPayout, payoutOverview } from "@deliverhub/server-platform/wallets/wallets";
 import {
   activateAllStoreSubscriptions,
   createPlatformEmployee,
@@ -145,6 +147,15 @@ async function loadAdminDashboard() {
 
 async function bust() {
   await appCache.del("admin:dashboard");
+}
+
+export async function getAdminPayouts() {
+  return payoutOverview(prisma);
+}
+
+export async function finishAdminPayout(payoutId, payload, adminId) {
+  await finishPayout(prisma, payoutId, payload, adminId);
+  return payoutOverview(prisma);
 }
 
 export async function createAdminStore(payload) {

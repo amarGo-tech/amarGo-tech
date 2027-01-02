@@ -6,9 +6,11 @@ import {
   arriveCourierAtStore,
   editCourierProfile,
   getCourierDashboard,
+  getCourierWallet,
   loginCourier,
   registerCourier,
   rejectCourierJob,
+  requestCourierPayout,
   setCourierOnlineStatus,
   updateCourierLocation,
   verifyCourierCustomerOtp,
@@ -54,6 +56,14 @@ export async function showCourierDashboard(request, response) {
     });
     response.json(fallbackCourierDashboard(userId));
   }
+}
+
+export async function showCourierWallet(request, response) {
+  response.json(await getCourierWallet(userIdFromRequest(request)));
+}
+
+export async function createCourierPayout(request, response) {
+  response.status(201).json(await requestCourierPayout(userIdFromRequest(request), request.body));
 }
 
 export async function verifyCourierIdentity(request, response) {

@@ -1,11 +1,14 @@
 .platform-console {
-  grid-template-columns: 224px 1fr;
   transition: none;
 }
 
-.platform-console:has(.platform-sidebar:hover),
-.platform-console:has(.platform-sidebar:focus-within) {
-  grid-template-columns: 224px 1fr;
+/* Narrower screens have no sidebar. */
+@media (min-width: 961px) {
+  .platform-console,
+  .platform-console:has(.platform-sidebar:hover),
+  .platform-console:has(.platform-sidebar:focus-within) {
+    grid-template-columns: 224px 1fr;
+  }
 }
 
 .platform-brand div {

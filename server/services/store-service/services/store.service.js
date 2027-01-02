@@ -4,6 +4,7 @@ import { prisma } from "@deliverhub/server-platform/database/prisma";
 import { activeAssignmentStatuses, busyCourierWhere } from "@deliverhub/server-platform/dispatch/open-assignments";
 import { signJwt } from "@deliverhub/server-platform/http/jwt";
 import { bfsRouteKm } from "@deliverhub/server-platform/routing/grid-bfs";
+import { getWallet, openOrders, requestPayout } from "@deliverhub/server-platform/wallets/wallets";
 import {
   hashPassword,
   isPhoneNumber,
@@ -634,6 +635,16 @@ export async function getStoreDashboard(tenantId) {
   return appCache.remember(`store:dashboard:${tenantId}`, () => loadStoreDashboard(tenantId), 2_000);
 }
 
+export async function getStoreWallet(tenantId) {
+  return getWallet(prisma, "store", tenantId);
+}
+
+export async function requestStorePayout(tenantId, userId, payload) {
+  const store = await prisma.store.findFirst({ where: { tenantId }, orderBy: { createdAt: "asc" }, select: { name: true, phone: true } });
+  if (!store) throw Object.assign(new Error("Дэлгүүр олдсонгүй."), { statusCode: 404 });
+  return requestPayout(prisma, { kind: "store", ownerId: tenantId, tenantId, userId, ...store }, payload);
+}
+
 async function loadStoreDashboard(tenantId) {
   const [orders, review, subscription] = await Promise.all([
     listRecentOrdersByTenant(tenantId, { limit: 10 }),
@@ -646,7 +657,8 @@ async function loadStoreDashboard(tenantId) {
     orders: orders.map((order) => ({
       id: order.id,
       status: order.status,
-      amountMnt: order.totalMnt.toString(),
+      // The store's own share: the goods, without the delivery and service fees.
+      amountMnt: order.subtotalMnt.toString(),
       deliveryTracking: formatAssignmentTracking(order),
       district: order.customerAddress?.label ?? "Хаяг сонгогдоогүй байна",
     })),
@@ -654,7 +666,7 @@ async function loadStoreDashboard(tenantId) {
       ? {
           id: activeOrder.id,
           note: "Ачаа авах баталгаажуулалт хүлээгдэж байна.",
-          amountMnt: activeOrder.totalMnt.toString(),
+          amountMnt: activeOrder.subtotalMnt.toString(),
         }
       : null,
     subscription,
@@ -832,12 +844,7 @@ export async function requestStoreDelivery(tenantId, payload = {}) {
     : await findLatestDispatchableOrder(tenantId);
   const rule = dispatchRule(weightKg, distanceKm);
 
-  if (!order) {
-    const error = new Error("Хүргэлт дуудах бодит захиалга олдсонгүй.");
-    error.statusCode = 404;
-    error.code = "NOT_FOUND";
-    throw error;
-  }
+  assertOrderOpen(order);
 
   const existingActiveAssignment = await findBusyAssignmentForOrder(order.id);
   if (existingActiveAssignment) {
@@ -924,6 +931,16 @@ export async function requestStoreDelivery(tenantId, payload = {}) {
   };
 }
 
+// Nobody earns anything from an unpaid order, and the money of a delivered one is
+// already in the wallets.
+function assertOrderOpen(order) {
+  if (order && openOrders.includes(order.status)) return;
+  throw Object.assign(
+    new Error(order ? "Захиалгын төлбөр төлөгдөөгүй эсвэл захиалга дууссан байна." : "Захиалга олдсонгүй."),
+    order ? { statusCode: 409, code: "ORDER_NOT_OPEN" } : { statusCode: 404, code: "NOT_FOUND" },
+  );
+}
+
 // Once a courier has been dispatched and moved past ACCEPTED (arrived at
 // store, picked up, etc.), the order's own "confirm"/"prepared" actions must
 // no longer be able to run - the courier/assignment side already owns the
@@ -932,6 +949,8 @@ export async function requestStoreDelivery(tenantId, payload = {}) {
 // again) silently rewrites order.status backwards while the assignment is
 // already ahead, leaving the two out of sync and the store OTP screen stuck.
 async function assertOrderNotBeyondDispatch(tenantId, orderId) {
+  assertOrderOpen(await findDispatchOrder(tenantId, orderId));
+
   const activeAssignment = await prisma.deliveryAssignment.findFirst({
     where: {
       orderId,

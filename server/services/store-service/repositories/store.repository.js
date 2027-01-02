@@ -52,7 +52,7 @@ export async function listRecentOrdersByTenant(tenantId, { limit = 10 } = {}) {
     select: {
       id: true,
       status: true,
-      totalMnt: true,
+      subtotalMnt: true,
       branch: { select: { latitude: true, longitude: true } },
       customerAddress: { select: { label: true, latitude: true, longitude: true } },
       items: { include: { variant: true } },
@@ -183,25 +183,10 @@ export async function createDeliveryOffer(tenantId, orderId, employeeId) {
 
 export async function updateOrderStatus(tenantId, orderId, status, note) {
   return prisma.$transaction(async (tx) => {
-    let order = await tx.order.findFirst({
+    const order = await tx.order.findFirstOrThrow({
       where: { id: orderId, tenantId },
       include: { store: true },
     });
-
-    if (!order) {
-      order = await tx.order.findUnique({
-        where: { id: orderId },
-        include: { store: true },
-      });
-    }
-
-    if (!order) {
-      return {
-        id: orderId,
-        status,
-        store: { name: "Номин Супермаркет" },
-      };
-    }
 
     await tx.order.update({
       where: { id: order.id },

@@ -1,6 +1,7 @@
 import { prisma } from "@deliverhub/server-platform/database/prisma";
 import { hashPassword, normalizeGmailAddress, normalizePhone } from "@deliverhub/server-platform/auth/credentials";
 import { ratingTotals } from "@deliverhub/server-platform/ratings/courier-ratings";
+import { realPayment } from "@deliverhub/server-platform/wallets/wallets";
 
 const employeeRoleCodes = ["PLATFORM_ADMIN", "SHOP_ADMIN", "STORE_ADMIN", "DELIVERY_EMPLOYEE"];
 const storePlanCode = "store-monthly-50000";
@@ -60,9 +61,9 @@ export async function getAdminDashboardStats() {
 export async function getOrderSales(now = new Date()) {
   const starts = [-5, -4, -3, -2, -1, 0, 1].map((shift) => startOfMonth(now, shift));
   const [total, recent] = await Promise.all([
-    prisma.paymentInvoice.aggregate({ where: { status: "PAID" }, _sum: { amountMnt: true } }),
+    prisma.paymentInvoice.aggregate({ where: realPayment, _sum: { amountMnt: true } }),
     prisma.paymentInvoice.findMany({
-      where: { status: "PAID", paidAt: { gte: starts[0] } },
+      where: { ...realPayment, paidAt: { gte: starts[0] } },
       select: { amountMnt: true, paidAt: true },
     }),
   ]);

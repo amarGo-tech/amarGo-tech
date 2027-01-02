@@ -14,11 +14,13 @@ const labelsByEvent = {
   "delivery.job.dropoff_verified": ["Хүргэлт дууслаа", "Customer OTP баталгаажиж хүргэлт амжилттай дууслаа."],
 };
 
-function notificationCopy(event) {
+function notificationCopy(role, event) {
   if (event.type === "order.paid") {
     const storeName = event.payload?.storeName ? String(event.payload.storeName) : "Дэлгүүр";
     const customerName = event.payload?.customerName ? String(event.payload.customerName) : "Хэрэглэгч";
-    const totalMnt = Number(event.payload?.totalMnt ?? event.payload?.amountMnt ?? 0).toLocaleString("mn-MN");
+    // A store is paid for its goods, not for the delivery and the service.
+    const goodsMnt = role === "store" ? event.payload?.subtotalMnt : null;
+    const totalMnt = Number(goodsMnt ?? event.payload?.totalMnt ?? event.payload?.amountMnt ?? 0).toLocaleString("mn-MN");
     const orderNo = event.payload?.orderNo ?? event.payload?.orderId;
     // NOTE: keep the full id here (not a truncated suffix) - the store dashboard
     // parses this "#<id>" token out of the notification text to resolve the real
@@ -54,10 +56,15 @@ function audienceForRole(role) {
   return { channel: "CUSTOMER", tenantId: null };
 }
 
+// Addressed to all admins, to a store by its tenant, or to a courier or customer by user.
+export function notificationFor(role, { tenantId = null, userId = null, title, body }) {
+  return { channel: audienceForRole(role).channel, tenantId, userId, title, body, status: "SENT" };
+}
+
 export async function createNotificationFromEvent(role, event = {}) {
   const { channel } = audienceForRole(role);
   let tenantId = null;
-  const { title, body } = notificationCopy(event);
+  const { title, body } = notificationCopy(role, event);
   let scopedUserId = null;
   const payload = event.payload ?? {};
   const order = payload.orderId ? await prisma.order.findUnique({
@@ -92,16 +99,7 @@ export async function createNotificationFromEvent(role, event = {}) {
 
   if (existing) return existing;
 
-  return prisma.notification.create({
-    data: {
-      tenantId,
-      userId: scopedUserId,
-      title,
-      body,
-      channel,
-      status: "SENT",
-    },
-  });
+  return prisma.notification.create({ data: notificationFor(role, { tenantId, userId: scopedUserId, title, body }) });
 }
 
 export function notificationWhere(role, { userId, tenantId, storeIds = [] } = {}) {

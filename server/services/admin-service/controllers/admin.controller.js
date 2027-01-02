@@ -6,7 +6,9 @@ import {
   deleteAdminEmployee,
   deleteAdminStore,
   extendAdminStoreSubscription,
+  finishAdminPayout,
   getAdminDashboard,
+  getAdminPayouts,
   updateAdminEmployee,
   updateAdminStore,
 } from "../services/admin.service.js";
@@ -20,6 +22,14 @@ import {
 
 export async function showAdminDashboard(_request, response) {
   response.json(await getAdminDashboard());
+}
+
+export async function showPayouts(_request, response) {
+  response.json(await getAdminPayouts());
+}
+
+export async function finishPayoutRequest(request, response) {
+  response.json(await finishAdminPayout(request.params.payoutId, request.body, request.adminUser.id));
 }
 
 export async function registerAdmin(request, response) {

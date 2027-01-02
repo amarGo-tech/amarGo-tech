@@ -5,12 +5,14 @@ import {
   acceptOrder,
   checkSubscriptionPayment,
   createStoreDeliveryRequest,
+  createStorePayout,
   createSubscriptionInvoice,
   loginStore,
   markOrderPrepared,
   registerStore,
   showStoreDashboard,
   showStoreSubscription,
+  showStoreWallet,
 } from "../controllers/store.controller.js";
 import { removeProduct, saveProduct, showCatalog, updateProductStock, updateProfile } from "../controllers/catalog.controller.js";
 
@@ -23,6 +25,8 @@ export function registerStoreRoutes(app, { basePath = "/api/store" } = {}) {
   app.post(`${basePath}/products/:productId/stock`, requireAuth, asyncHandler(updateProductStock));
   app.post(`${basePath}/products/:productId/delete`, requireAuth, asyncHandler(removeProduct));
   app.get(`${basePath}/dashboard`, requireAuth, asyncHandler(showStoreDashboard));
+  app.get(`${basePath}/wallet`, requireAuth, asyncHandler(showStoreWallet));
+  app.post(`${basePath}/wallet/payouts`, requireAuth, asyncHandler(createStorePayout));
   app.get(`${basePath}/subscription`, requireAuth, asyncHandler(showStoreSubscription));
   app.post(`${basePath}/subscription/qpay/invoice`, requireAuth, asyncHandler(createSubscriptionInvoice));
   app.post(`${basePath}/subscription/qpay/check`, requireAuth, asyncHandler(checkSubscriptionPayment));

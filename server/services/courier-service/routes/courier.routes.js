@@ -4,10 +4,12 @@ import {
   acceptCourierAssignment,
   arriveCourierDropoff,
   arriveCourierStore,
+  createCourierPayout,
   loginCourierAccount,
   registerCourierAccount,
   rejectCourierAssignment,
   showCourierDashboard,
+  showCourierWallet,
   updateCourierProfile,
   updateCourierPosition,
   updateCourierStatus,
@@ -22,6 +24,8 @@ export function registerCourierRoutes(app, { basePath = "/api/courier" } = {}) {
   app.post(`${basePath}/auth/register`, asyncHandler(registerCourierAccount));
   app.post(`${basePath}/auth/login`, asyncHandler(loginCourierAccount));
   app.get(`${basePath}/dashboard`, requireAuth, asyncHandler(showCourierDashboard));
+  app.get(`${basePath}/wallet`, requireAuth, asyncHandler(showCourierWallet));
+  app.post(`${basePath}/wallet/payouts`, requireAuth, asyncHandler(createCourierPayout));
   app.get(`${basePath}/notifications`, requireAuth, asyncHandler(listCourierNotifications));
   app.post(`${basePath}/notifications/read`, requireAuth, asyncHandler(markCourierNotificationsRead));
   app.post(`${basePath}/verification/identity`, requireAuth, asyncHandler(verifyCourierIdentity));

@@ -1,4 +1,4 @@
-import { tenantIdFromRequest } from "@deliverhub/server-platform/http/request-context";
+import { tenantIdFromRequest, userIdFromRequest } from "@deliverhub/server-platform/http/request-context";
 import { storeEventBus } from "../messaging.js";
 import {
   acceptStoreOrder,
@@ -6,10 +6,12 @@ import {
   createStoreSubscriptionInvoice,
   getStoreDashboard,
   getStoreSubscription,
+  getStoreWallet,
   loginStoreAccount,
   markStoreOrderPrepared,
   registerStoreAccount,
   requestStoreDelivery,
+  requestStorePayout,
 } from "../services/store.service.js";
 
 export async function registerStore(request, response) {
@@ -26,6 +28,14 @@ export async function showStoreDashboard(request, response) {
 
 export async function showStoreSubscription(request, response) {
   response.json(await getStoreSubscription(tenantIdFromRequest(request)));
+}
+
+export async function showStoreWallet(request, response) {
+  response.json(await getStoreWallet(tenantIdFromRequest(request)));
+}
+
+export async function createStorePayout(request, response) {
+  response.status(201).json(await requestStorePayout(tenantIdFromRequest(request), userIdFromRequest(request), request.body));
 }
 
 export async function createSubscriptionInvoice(request, response) {

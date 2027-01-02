@@ -7,10 +7,14 @@ import { postJson } from "../../shared/api";
 import { formatOrderDateTime, statusColorOf, translateStatus } from "../../shared/orderStatus";
 import { useRealtimeResource } from "../../shared/useRealtimeResource";
 import type { QueueItem } from "../../shared/types";
+import { formatMnt } from "../../shared/wallet";
+import { CourierWallet } from "./CourierWallet";
 
 type CourierDashboard = {
   online: boolean;
   employeeName: string;
+  // What is in the wallet.
+  expectedEarningMnt: string;
   profile?: EmployeeProfile;
   verificationLogs?: Array<{
     id: string;
@@ -368,11 +372,6 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
   const mapPoints = [position, pickupPoint, dropoffPoint].filter(Boolean) as GeoPoint[];
   const storeDistanceKm = position && pickupPoint ? haversineKm(position, pickupPoint) : null;
   const storeEtaMinutes = storeDistanceKm == null ? null : Math.max(1, Math.round(storeDistanceKm * 13));
-  const totalPayoutMnt = visibleJobs.reduce((sum, job) => sum + Number(job.payoutMnt ?? 0), 0);
-  const deliveredPayoutMnt = deliveredJobs.reduce((sum, job) => sum + Number(job.payoutMnt ?? 0), 0);
-  const averagePayoutMnt = visibleJobs.length ? Math.round(totalPayoutMnt / visibleJobs.length) : 0;
-  const pendingPayoutMnt = Math.max(0, totalPayoutMnt - deliveredPayoutMnt);
-  const walletHistoryJobs = (deliveredJobs.length ? deliveredJobs : visibleJobs).slice(0, 4);
   // Monday to Sunday of the current week, in the phone's own time.
   const today = new Date();
   const todayIndex = (today.getDay() + 6) % 7;
@@ -384,7 +383,6 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
   const walletWeekBest = Math.max(1, ...walletWeek.map((entry) => entry.payoutMnt));
   const walletWeekCount = walletWeek.reduce((sum, entry) => sum + entry.count, 0);
   const walletWeekPayoutMnt = walletWeek.reduce((sum, entry) => sum + entry.payoutMnt, 0);
-  const formatWalletMoney = (value: number) => `₮${value.toLocaleString("mn-MN")}`;
   const completedDeliveriesCount = dashboard.data?.completedDeliveriesCount ?? 0;
   const ratings = dashboard.data?.ratings ?? { average: 0, count: 0, latest: [] };
   const ratingText = ratings.count ? ratings.average.toFixed(1) : "0";
@@ -401,7 +399,7 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
     const nextClaimed = [...claimedTiers, currentTierIndex];
     setClaimedTiers(nextClaimed);
     localStorage.setItem(claimedTiersStorageKey, JSON.stringify(nextClaimed));
-    showSuccessNotice(`"${currentTier.title}" цол хүртлээ! +${formatWalletMoney(currentTier.bonusMnt)}`);
+    showSuccessNotice(`"${currentTier.title}" цол хүртлээ! +${formatMnt(currentTier.bonusMnt)}`);
   }
   const tabItems: Array<{ key: CourierTab; label: string; icon: string }> = [
     { key: "home", label: text.home, icon: "\u2302" },
@@ -888,85 +886,33 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
 
               {activeTab === "wallet" && (
                 <section className="employee-wallet-page" aria-label="Миний түрийвч">
-                  <header className="employee-wallet-header">
-                    <h2>Миний түрийвч</h2>
-                    <button aria-label="Тусламж" type="button">?</button>
-                  </header>
-
-                  <section className="employee-wallet-balance-card" aria-label="Нийт үлдэгдэл">
-                    <div>
-                      <span>Нийт үлдэгдэл</span>
-                      <strong>{formatWalletMoney(totalPayoutMnt)}</strong>
-                    </div>
-                    <i aria-hidden="true">$</i>
-                  </section>
-
-                  <section className="employee-wallet-breakdown" aria-label="Орлогын задаргаа">
-                    <article>
-                      <span>Татахад бэлэн</span>
-                      <strong>{formatWalletMoney(deliveredPayoutMnt)}</strong>
-                      <em style={{ width: `${totalPayoutMnt ? Math.min(100, Math.round((deliveredPayoutMnt / totalPayoutMnt) * 100)) : 0}%` }} />
-                    </article>
-                    <article>
-                      <span>Хүлээгдэж буй</span>
-                      <strong>{formatWalletMoney(pendingPayoutMnt)}</strong>
-                      <em style={{ width: `${totalPayoutMnt ? Math.min(100, Math.round((pendingPayoutMnt / totalPayoutMnt) * 100)) : 0}%` }} />
-                    </article>
-                  </section>
-
-                  <button className="employee-wallet-withdraw" type="button">
-                    <span aria-hidden="true">$</span>
-                    Данс руу татах
-                  </button>
-
-                  <section className="employee-bonus-card" aria-label={text.bonus}>
-                    <div className="employee-bonus-head">
-                      <div>
-                        <span>{text.bonus}</span>
-                        <strong>{currentRankTitle}</strong>
+                  <CourierWallet>
+                    <section className="employee-bonus-card" aria-label={text.bonus}>
+                      <div className="employee-bonus-head">
+                        <div>
+                          <span>{text.bonus}</span>
+                          <strong>{currentRankTitle}</strong>
+                        </div>
+                        <b>{completedDeliveriesCount} / {Number.isFinite(currentTier.max) ? currentTier.max : previousTierMax} хүргэлт</b>
                       </div>
-                      <b>{completedDeliveriesCount} / {Number.isFinite(currentTier.max) ? currentTier.max : previousTierMax} хүргэлт</b>
-                    </div>
-                    <div className="employee-bonus-progress">
-                      <em style={{ width: `${tierProgressPercent}%` }} />
-                    </div>
-                    <div className="employee-bonus-foot">
-                      <span>Дараагийн цол: <b>{currentTier.title}</b> (+{formatWalletMoney(currentTier.bonusMnt)})</span>
-                      <button disabled={!canClaimTier} onClick={claimTier} type="button">
-                        {canClaimTier ? "Цол авах" : `${tierProgressPercent}%`}
-                      </button>
-                    </div>
-                  </section>
-
-                  <section className="employee-wallet-history" aria-label="Орлогын түүх">
-                    <div className="employee-wallet-section-title">
-                      <h3>Орлогын түүх</h3>
-                      <button type="button">Бүгдийг харах</button>
-                    </div>
-                    <div className="employee-wallet-transactions">
-                      {walletHistoryJobs.map((job, index) => (
-                        <article key={job.id}>
-                          <span aria-hidden="true">▣</span>
-                          <div>
-                            <strong>#{index + 1}</strong>
-                            <small>{job.createdAt ? formatOrderDateTime(job.createdAt) : ""}</small>
-                          </div>
-                          <p>
-                            <b>+ {formatWalletMoney(Number(job.payoutMnt ?? averagePayoutMnt))}</b>
-                            <small>{job.state === "DELIVERED" ? "Амжилттай" : "Хүлээгдэж буй"}</small>
-                          </p>
-                        </article>
-                      ))}
-                      {!walletHistoryJobs.length && <div className="employee-wallet-empty">{text.noJobs}</div>}
-                    </div>
-                  </section>
+                      <div className="employee-bonus-progress">
+                        <em style={{ width: `${tierProgressPercent}%` }} />
+                      </div>
+                      <div className="employee-bonus-foot">
+                        <span>Дараагийн цол: <b>{currentTier.title}</b> (+{formatMnt(currentTier.bonusMnt)})</span>
+                        <button disabled={!canClaimTier} onClick={claimTier} type="button">
+                          {canClaimTier ? "Цол авах" : `${tierProgressPercent}%`}
+                        </button>
+                      </div>
+                    </section>
+                  </CourierWallet>
 
                   <section className="employee-wallet-weekly" aria-label="Долоо хоногийн гүйцэтгэл">
                     <h3>Долоо хоногийн гүйцэтгэл</h3>
-                    <p>{walletWeekCount} хүргэлт · {formatWalletMoney(walletWeekPayoutMnt)}</p>
+                    <p>{walletWeekCount} хүргэлт · {formatMnt(walletWeekPayoutMnt)}</p>
                     <div className="employee-week-chart">
                       {walletWeek.map((entry, index) => (
-                        <div className={index === todayIndex ? "is-today" : ""} key={entry.day} title={formatWalletMoney(entry.payoutMnt)}>
+                        <div className={index === todayIndex ? "is-today" : ""} key={entry.day} title={formatMnt(entry.payoutMnt)}>
                           <b>{entry.count || ""}</b>
                           <i><span style={{ height: `${Math.max(3, Math.round((entry.payoutMnt / walletWeekBest) * 100))}%` }} /></i>
                           <small>{entry.day}</small>
@@ -974,43 +920,6 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                       ))}
                     </div>
                   </section>
-                </section>
-              )}
-
-              {false && activeTab === "wallet" && (
-                <section className="employee-dynamic-panel" aria-label={text.walletTab}>
-                  <div className="employee-panel-title">
-                    <span>{text.walletTab}</span>
-                    <strong>{totalPayoutMnt} MNT</strong>
-                  </div>
-                  <div className="employee-stat-grid">
-                    <div>
-                      <span>Нийт боломжит</span>
-                      <strong>{totalPayoutMnt} MNT</strong>
-                    </div>
-                    <div>
-                      <span>Дууссан хүргэлт</span>
-                      <strong>{deliveredPayoutMnt} MNT</strong>
-                    </div>
-                    <div>
-                      <span>Дундаж хөлс</span>
-                      <strong>{averagePayoutMnt} MNT</strong>
-                    </div>
-                    <div>
-                      <span>Хүлээгдэж буй</span>
-                      <strong>{deliveringJobs.length + newJobs.length}</strong>
-                    </div>
-                  </div>
-                  <div className="employee-wallet-list">
-                    {visibleJobs.map((job) => (
-                      <div key={job.id}>
-                        <span>{job.name}</span>
-                        <strong>{job.payoutMnt ?? "0"} MNT</strong>
-                        <small className={`status-${statusColorOf(job.state)}`}>{translateStatus(job.state)}{job.createdAt ? ` · ${formatOrderDateTime(job.createdAt)}` : ""}</small>
-                      </div>
-                    ))}
-                    {!visibleJobs.length && <p>{text.noJobs}</p>}
-                  </div>
                 </section>
               )}
 
@@ -1133,8 +1042,8 @@ export function CourierPage({ onLogout }: { onLogout?: () => void }) {
                       <strong>{activeJobs.length}</strong>
                     </article>
                     <article>
-                      <span>Орлого</span>
-                      <strong>{formatWalletMoney(totalPayoutMnt)}</strong>
+                      <span>{text.walletTab}</span>
+                      <strong>{formatMnt(dashboard.data.expectedEarningMnt)}</strong>
                     </article>
                   </section>
 

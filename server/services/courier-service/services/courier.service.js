@@ -3,6 +3,7 @@ import { findAccountForNewRole, missingContact } from "@deliverhub/server-platfo
 import { signJwt } from "@deliverhub/server-platform/http/jwt";
 import { appCache } from "@deliverhub/server-platform/cache/memory-cache";
 import { bfsRouteKm } from "@deliverhub/server-platform/routing/grid-bfs";
+import { getWallet, requestPayout } from "@deliverhub/server-platform/wallets/wallets";
 import {
   hashPassword,
   normalizeCourierLoginId,
@@ -382,7 +383,7 @@ function formatCourierDashboard(employee) {
         weightKg,
         requiredVehicle: requirement,
         requiredVehicleLabel: vehicleLabels[requirement],
-        payoutMnt: String(5500 + Math.round(distanceKm * 900) + weightKg * 180),
+        payoutMnt: String(assignment.order.deliveryFeeMnt),
         canAccept: assignment.employeeId === employee.id || canVehicleServe(vehicleType, requirement),
         createdAt: assignment.createdAt,
         offerExpiresInSec: assignment.status === "OFFERED"
@@ -416,9 +417,9 @@ function formatCourierDashboard(employee) {
     completedDeliveriesCount: employee.completedDeliveriesCount ?? 0,
     closedDeliveriesCount: employee.closedDeliveriesCount,
     ratings: employee.ratings,
-    recentDeliveries: (employee.recentDeliveries ?? []).map((assignment) => ({
-      deliveredAt: assignment.deliveredAt,
-      payoutMnt: formatCourierAssignment(assignment).payoutMnt,
+    recentDeliveries: (employee.recentDeliveries ?? []).map(({ deliveredAt, order }) => ({
+      deliveredAt,
+      payoutMnt: String(order.deliveryFeeMnt),
     })),
     verificationLogs: formatVerificationLogs(employee),
     verificationText: `\u0411\u0430\u0442\u0430\u043B\u0433\u0430\u0430\u0436\u0443\u0443\u043B\u0430\u043B\u0442\u044B\u043D \u0442\u04E9\u043B\u04E9\u0432: ${employee.verificationStatus}`,
@@ -443,7 +444,7 @@ function formatCourierAssignment(assignment) {
     weightKg,
     requiredVehicle: requirement,
     requiredVehicleLabel: vehicleLabels[requirement],
-    payoutMnt: String(5500 + Math.round(distanceKm * 900) + weightKg * 180),
+    payoutMnt: String(assignment.order.deliveryFeeMnt),
     canAccept: true,
     createdAt: assignment.createdAt,
     offerExpiresInSec: assignment.status === "OFFERED"
@@ -825,5 +826,29 @@ export async function verifyCourierCustomerOtp(userId, assignmentId, payload = {
   appCache.clearByPrefix("store:dashboard:");
   appCache.clearByPrefix("customer:tracking:");
   appCache.del("admin:dashboard");
-  return formatCourierAssignment(await verifyCourierDropoffOtp(userId, assignmentId, payload.otp));
+  const assignment = await verifyCourierDropoffOtp(userId, assignmentId, payload.otp);
+  // The delivery counts either way: opening the wallet credits what is missing.
+  await getWallet(prisma, "courier", assignment.employeeId).catch((error) => {
+    console.error("[courier-service] wallet credit failed", { assignmentId, message: error?.message });
+  });
+  return formatCourierAssignment(assignment);
+}
+
+async function findWalletOwner(userId) {
+  const employee = await prisma.deliveryEmployee.findUnique({
+    where: { userId },
+    select: { id: true, tenantId: true, user: { select: { fullName: true, phone: true } } },
+  });
+  if (!employee) throw createHttpError(404, "Хүргэлтийн ажилтны бүртгэл олдсонгүй.");
+  return employee;
+}
+
+export async function getCourierWallet(userId) {
+  const { id } = await findWalletOwner(userId);
+  return getWallet(prisma, "courier", id);
+}
+
+export async function requestCourierPayout(userId, payload) {
+  const { id, tenantId, user } = await findWalletOwner(userId);
+  return requestPayout(prisma, { kind: "courier", ownerId: id, tenantId, userId, name: user.fullName, phone: user.phone }, payload);
 }

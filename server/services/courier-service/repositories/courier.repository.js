@@ -779,7 +779,7 @@ export async function findCourierDashboardByUserId(userId) {
   // For the weekly chart. Eight days covers the current week in any time zone.
   const recentDeliveries = await prisma.deliveryAssignment.findMany({
     where: { employeeId: employee.id, status: "DELIVERED", deliveredAt: { gte: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) } },
-    include: { order: dashboardOrderInclude },
+    select: { deliveredAt: true, order: { select: { deliveryFeeMnt: true } } },
   });
 
   return {

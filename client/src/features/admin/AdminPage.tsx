@@ -6,6 +6,7 @@ import { StateBlock } from "../../components/StateBlock";
 import type { Metric, QueueItem } from "../../shared/types";
 import { postJson } from "../../shared/api";
 import { useRealtimeResource } from "../../shared/useRealtimeResource";
+import { PayoutsPanel } from "./PayoutsPanel";
 
 type AdminDashboard = {
   metrics: Metric[];
@@ -72,7 +73,7 @@ type AdminUser = {
   role: string;
 };
 
-type SectionKey = "overview" | "stores" | "employees" | "access" | "reports" | "settings" | "support";
+type SectionKey = "overview" | "stores" | "employees" | "payouts" | "access" | "reports" | "settings" | "support";
 type ThemeMode = "night" | "light";
 
 type AdminPageProps = {
@@ -106,6 +107,7 @@ const text = {
   access: "\u042D\u0440\u0445\u0438\u0439\u043D \u0442\u04E9\u043B\u04E9\u0432",
   delivery: "\u0425\u04AF\u0440\u0433\u044D\u043B\u0442",
   reports: "\u0422\u0430\u0439\u043B\u0430\u043D",
+  payouts: "Мөнгө татах",
   overview: "\u0422\u043E\u0439\u043C",
   dispatchMap: "\u0425\u04AF\u0440\u0433\u044D\u043B\u0442\u0438\u0439\u043D \u043D\u044D\u0433\u0434\u0441\u044D\u043D \u0433\u0430\u0437\u0440\u044B\u043D \u0437\u0443\u0440\u0430\u0433",
   activeDeliveries: "\u0418\u0434\u044D\u0432\u0445\u0442\u044D\u0439 \u0445\u04AF\u0440\u0433\u044D\u043B\u0442\u04AF\u04AF\u0434",
@@ -200,6 +202,7 @@ const navItems: Array<{ key: SectionKey; label: string }> = [
   { key: "overview", label: text.overview },
   { key: "stores", label: text.stores },
   { key: "employees", label: text.employees },
+  { key: "payouts", label: text.payouts },
   { key: "access", label: text.access },
   { key: "reports", label: text.reports },
 ];
@@ -1139,6 +1142,7 @@ export function AdminPage({ user, onLogout, onUserChange }: AdminPageProps) {
     if (activeSection === "overview" && dashboard.data) return renderOverview(dashboard.data);
     if (activeSection === "stores") return <section className="platform-grid platform-grid-full">{renderStores(dashboard.data?.stores ?? [])}</section>;
     if (activeSection === "employees") return <section className="platform-grid platform-grid-full">{renderEmployees(dashboard.data?.employees ?? [])}</section>;
+    if (activeSection === "payouts") return <PayoutsPanel onNotice={setNotice} />;
     if (activeSection === "access") return <section className="platform-grid platform-grid-full">{renderAccess()}</section>;
     if (activeSection === "reports") return renderSimpleSection(text.reports);
     if (activeSection === "settings") return renderSimpleSection(text.settings);
@@ -1191,7 +1195,7 @@ export function AdminPage({ user, onLogout, onUserChange }: AdminPageProps) {
               <span>{text.lightMode}</span>
               <i aria-hidden="true" />
             </button>
-            <NotificationBell />
+            <NotificationBell onNotificationClick={(item) => item.title.startsWith("Мөнгө ") && goTo("payouts")} />
             <button className="platform-icon-button platform-profile-button" aria-label={text.profile} onClick={() => setProfileOpen((open) => !open)} type="button">
               <UserIcon />
             </button>
@@ -1228,7 +1232,7 @@ export function AdminPage({ user, onLogout, onUserChange }: AdminPageProps) {
             <div>
               <h1>{pageTitle ?? text.title}</h1>
             </div>
-            <strong>{metricValue(dashboard.data?.metrics ?? [], "Tenant", "0")}</strong>
+            {activeSection !== "payouts" && <strong>{metricValue(dashboard.data?.metrics ?? [], "Tenant", "0")}</strong>}
           </div>
 
           {notice && <div className="platform-notice">{notice}</div>}
@@ -1269,6 +1273,10 @@ export function AdminPage({ user, onLogout, onUserChange }: AdminPageProps) {
         <button className={activeSection === "stores" ? "active" : ""} onClick={() => goTo("stores")} type="button">
           <span aria-hidden="true">{"\u25A4"}</span>
           {text.mobileOrders}
+        </button>
+        <button className={activeSection === "payouts" ? "active" : ""} onClick={() => goTo("payouts")} type="button">
+          <span aria-hidden="true">₮</span>
+          {text.payouts}
         </button>
         <button className={activeSection === "settings" ? "active" : ""} onClick={() => goTo("settings")} type="button">
           <span aria-hidden="true">{"\u25CB"}</span>
