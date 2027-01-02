@@ -1,8 +1,10 @@
 // Backs up the production database to one file per run.
-// Usage: node scripts/db-backup.mjs   (Docker must be running)
-// Restore into an empty database: pg_restore --no-owner -d <url> <file>
+// Usage: node scripts/db-backup.mjs           back up now
+//        node scripts/db-backup.mjs --daily   only when the newest backup is over 20 hours old
+// pg_dump and pg_restore are taken from <backup folder>/tools; without them Docker is used.
+// Restore into an empty database: tools/pg_restore --no-owner -d <url> <file>
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,6 +31,12 @@ function productionUrl() {
 }
 
 mkdirSync(folder, { recursive: true });
+const backups = () => readdirSync(folder).filter((file) => /^amargo-.*\.dump$/.test(file)).sort();
+// The computer may be asleep at any fixed hour, so the scheduler asks every hour.
+if (process.argv.includes("--daily")) {
+  const newest = backups().at(-1);
+  if (newest && Date.now() - statSync(path.join(folder, newest)).mtimeMs < 20 * 3_600_000) process.exit(0);
+}
 // Local time, in a form that still sorts by date.
 const stamp = new Date().toLocaleString("sv-SE").slice(0, 16).replace(/[: ]/g, "-");
 const name = `amargo-${stamp}.dump`;
@@ -43,17 +51,21 @@ try {
     PGDATABASE: url.pathname.slice(1),
   };
   const passed = ["PGHOST", "PGPORT", "PGSSLMODE", "PGUSER", "PGPASSWORD", "PGDATABASE"].flatMap((key) => ["-e", key]);
-  const docker = (args) => execFileSync("docker", ["run", "--rm", ...passed, "-v", `${folder}:/backup`, image, ...args], { env, encoding: "utf8" });
-  docker(["pg_dump", "--format=custom", "--no-owner", "--file", `/backup/${partial}`]);
-  const tables = docker(["pg_restore", "--list", `/backup/${partial}`]).split("\n").filter((entry) => entry.includes(" TABLE DATA ")).length;
+  const tools = path.join(folder, "tools");
+  const options = { cwd: folder, env, encoding: "utf8", stdio: "pipe", windowsHide: true };
+  const run = (program, ...args) => (existsSync(path.join(tools, "pg_dump.exe"))
+    ? execFileSync(path.join(tools, `${program}.exe`), args, options)
+    : execFileSync("docker", ["run", "--rm", ...passed, "-v", `${folder}:/backup`, "-w", "/backup", image, program, ...args], options));
+  run("pg_dump", "--format=custom", "--no-owner", "--file", partial);
+  const tables = run("pg_restore", "--list", partial).split("\n").filter((entry) => entry.includes(" TABLE DATA ")).length;
   if (!tables) throw new Error("The dump contains no table data");
   renameSync(path.join(folder, partial), path.join(folder, name));
   log(`OK ${name} ${Math.round(statSync(path.join(folder, name)).size / 1024)} KB, ${tables} tables`);
-  for (const old of readdirSync(folder).filter((file) => /^amargo-.*\.dump$/.test(file)).sort().slice(0, -keep)) {
+  for (const old of backups().slice(0, -keep)) {
     rmSync(path.join(folder, old));
   }
 } catch (error) {
   rmSync(path.join(folder, partial), { force: true });
-  log(`FAILED ${String(error.message).split("\n")[0]}`);
+  log(`FAILED ${String(error.stderr || error.message).trim().split("\n")[0]}`);
   process.exitCode = 1;
 }
