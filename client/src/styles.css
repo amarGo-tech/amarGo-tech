@@ -24889,7 +24889,7 @@ h2 {
   .nomad-scroll-page .landing-cart-popover { overflow-x: hidden; }
   .nomad-scroll-page .landing-cart-popover * { min-width: 0; }
   /* iOS zooms the page into any field whose text is smaller than 16px. */
-  .nomad-scroll-page input, .nomad-scroll-page select, .nomad-scroll-page textarea { font-size: 16px !important; }
+  .nomad-scroll-page input, .nomad-scroll-page select, .nomad-scroll-page textarea, .nomad-scroll-page .landing-address-text { font-size: 16px !important; }
   .nomad-scroll-page .landing-cart-popover .landing-checkout-form-footer { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
   .nomad-scroll-page .landing-cart-popover .landing-checkout-form-footer button { position: static !important; grid-row: 1 !important; width: 100% !important; height: 48px !important; min-height: 48px !important; margin: 0 !important; padding: 0 8px !important; transform: none !important; font-size: 14px !important; }
   .nomad-scroll-page .landing-cart-popover .landing-checkout-cancel { grid-column: 1 !important; border: 1px solid #cbd5e1; border-radius: 10px; background: white; color: #111827; }
@@ -25250,7 +25250,13 @@ h2 {
 .theme-night .dashboard-sales i { border-color: #1e293b; }
 .theme-night .dashboard-sales small { color: #94a3b8; }
 
-/* Checkout address: the whole text is visible, however long it is. */
-.landing-checkout-address textarea { width: 100%; min-height: 84px; border: 1px solid rgba(148, 163, 184, 0.34); border-radius: 8px; padding: 9px 11px; background: #fff; color: #0f172a; font: inherit; font-size: 16px; line-height: 1.4; outline: none; resize: vertical; field-sizing: content; }
+/* Checkout address: one line looks like the other fields, longer text makes the field grow.
+   The hidden copy of the text sets the height, because not every browser can size a textarea. */
+.landing-address-text { display: grid; }
+.landing-address-text::after { visibility: hidden; white-space: pre-wrap; content: attr(data-text) " "; }
+.landing-address-text::after, .landing-address-text textarea { grid-area: 1 / 1; min-width: 0; border: 1px solid #e5e7eb; border-radius: 8px; padding: calc(21px - 0.625em) 12px; font: inherit; line-height: 1.25; overflow-wrap: anywhere; }
+.landing-address-text textarea { width: 100%; overflow: hidden; background: #fff; color: #111827; outline: none; resize: none; }
+.landing-address-text textarea::placeholder { color: #94a3b8; }
+.landing-checkout-contact input, .landing-checkout-address input { font-family: inherit; }
 .landing-checkout-address label small { color: #64748b; font-size: 11px; font-weight: 600; }
 .landing-checkout-address label a { color: inherit; }

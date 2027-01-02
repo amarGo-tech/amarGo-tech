@@ -3084,17 +3084,19 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                           <strong>Таны байршлыг тогтоож байна</strong>
                         </div>
                       ) : null}
-<label>
+                          <label>
                             Дэлгэрэнгүй хаяг
-                            <textarea
-                              rows={3}
-                              value={addressText}
-                              onChange={(event) => {
-                                setAddressText(event.target.value);
-                                if (event.target.value.trim()) setAddressError("");
-                              }}
-                              placeholder="Дүүрэг, хороо, гудамж"
-                            />
+                            <span className="landing-address-text" data-text={addressText}>
+                              <textarea
+                                rows={1}
+                                value={addressText}
+                                onChange={(event) => {
+                                  setAddressText(event.target.value);
+                                  if (event.target.value.trim()) setAddressError("");
+                                }}
+                                placeholder="Дүүрэг, хороо, гудамж"
+                              />
+                            </span>
                             <small>Газрын зураг: © <a href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">OpenStreetMap</a></small>
                           </label>
                           <label>
