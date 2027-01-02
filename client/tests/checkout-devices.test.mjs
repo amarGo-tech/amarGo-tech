@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { createCameraSession } from "../src/shared/cameraSession.ts";
-import { addressSuggestion, preciseLocation, validCoordinates, watchAccurateLocation, fetchDeliveryAddress, reverseAddressText, nearbyDetails, fetchDetailedAddress } from "../src/shared/deliveryLocation.ts";
+import { addressSuggestion, locationHelp, preciseLocation, validCoordinates, watchAccurateLocation, fetchDeliveryAddress, reverseAddressText, nearbyDetails, fetchDetailedAddress } from "../src/shared/deliveryLocation.ts";
 
 test("full reverse-geocoded addresses are kept even without a road field", () => {
   assert.equal(reverseAddressText({
@@ -49,16 +49,15 @@ function deviceFix(latitude, accuracy, timestamp = Date.now()) {
 }
 
 function gpsHarness(extra = {}) {
-  let success;
-  let failure;
-  let options;
+  const asked = {};
   const cleared = [];
   const updates = [];
   const completed = [];
   const errors = [];
   const stop = watchAccurateLocation({
     geolocation: {
-      watchPosition(onSuccess, onFailure, value) { success = onSuccess; failure = onFailure; options = value; return 17; },
+      getCurrentPosition(success, failure, options) { asked.quick = { success, failure, options }; },
+      watchPosition(success, failure, options) { asked.watch = { success, failure, options }; return 17; },
       clearWatch(id) { cleared.push(id); },
     },
     onPosition: (value) => updates.push(value),
@@ -66,35 +65,64 @@ function gpsHarness(extra = {}) {
     onError: (value) => errors.push(value),
     ...extra,
   });
-  return { success, failure, options, cleared, updates, completed, errors, stop };
+  return { asked, cleared, updates, completed, errors, stop };
 }
 
-test("GPS requests fresh high-accuracy readings and improves a coarse fix", () => {
+test("the first position is handed over at once and a precise one replaces it", () => {
   const gps = gpsHarness();
-  assert.equal(gps.options.maximumAge, 0);
-  assert.equal(gps.options.enableHighAccuracy, true);
-  gps.success(deviceFix(47.9, 5000));
-  gps.success(deviceFix(47.91, 250));
-  gps.success(deviceFix(47.92, 12));
-  assert.equal(gps.completed[0].latitude, 47.92);
-  assert.equal(gps.completed[0].accuracy, 12);
+  gps.asked.quick.success(deviceFix(47.9, 900));
+  assert.deepEqual(gps.updates, [{ latitude: 47.9, longitude: 106.92, accuracy: 900 }]);
+  assert.equal(gps.asked.watch.options.maximumAge, 0);
+  assert.equal(gps.asked.watch.options.enableHighAccuracy, true);
+  gps.asked.watch.success(deviceFix(47.905, 700));
+  assert.equal(gps.updates.length, 1, "a small gain is not worth another address lookup");
+  gps.asked.watch.success(deviceFix(47.91, 300));
+  assert.equal(gps.updates.length, 2);
+  gps.asked.watch.success(deviceFix(47.92, 12));
+  assert.equal(gps.updates.at(-1).latitude, 47.92);
+  assert.deepEqual(gps.completed, [{ latitude: 47.92, longitude: 106.92, accuracy: 12 }]);
   assert.deepEqual(gps.cleared, [17]);
 });
 
-test("GPS rejects stale and invalid fixes instead of showing an old location", () => {
+test("a place the phone remembers from long ago and broken readings are never used", () => {
   const gps = gpsHarness();
-  gps.success(deviceFix(47.9, 10, Date.now() - 60000));
-  gps.success(deviceFix(NaN, 10));
-  gps.success(deviceFix(47.9, -1));
+  gps.asked.quick.success(deviceFix(47.9, 10, Date.now() - 300000));
+  gps.asked.watch.success(deviceFix(NaN, 10));
+  gps.asked.watch.success(deviceFix(47.9, -1));
   assert.equal(gps.updates.length, 0);
+  gps.asked.watch.success(deviceFix(47.92, 60));
+  assert.equal(gps.updates[0].latitude, 47.92);
   gps.stop();
+});
+
+test("a place from a minute ago gives way to a live reading, even a rougher one", () => {
+  const gps = gpsHarness();
+  gps.asked.quick.success(deviceFix(47.9, 10, Date.now() - 50000));
+  assert.equal(gps.updates[0].latitude, 47.9);
+  assert.equal(gps.completed.length, 0);
+  gps.asked.watch.success(deviceFix(47.92, 60));
+  assert.equal(gps.updates[1].latitude, 47.92);
+  gps.stop();
+});
+
+test("a phone whose clock is minutes wrong still gives a position", () => {
+  let clock = Date.now();
+  const fast = gpsHarness({ now: () => clock });
+  fast.asked.quick.success(deviceFix(47.92, 12, clock - 200000));
+  assert.equal(fast.updates.length, 0);
+  clock += 1000;
+  fast.asked.watch.success(deviceFix(47.92, 12, clock - 200000));
+  assert.equal(fast.completed.length, 1);
+  const slow = gpsHarness({ now: () => clock });
+  slow.asked.quick.success(deviceFix(47.92, 12, clock + 200000));
+  assert.equal(slow.completed.length, 1);
 });
 
 test("a worse reading never replaces the best GPS measurement", async () => {
   const gps = gpsHarness({ durationMs: 10 });
-  gps.success(deviceFix(47.91, 80));
-  gps.success(deviceFix(47.95, 2000));
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  gps.asked.quick.success(deviceFix(47.91, 80));
+  gps.asked.watch.success(deviceFix(47.95, 2000));
+  await new Promise((resolve) => setTimeout(resolve, 40));
   assert.equal(gps.updates.length, 1);
   assert.equal(gps.completed[0].latitude, 47.91);
 });
@@ -102,23 +130,55 @@ test("a worse reading never replaces the best GPS measurement", async () => {
 test("cancelled GPS acquisition ignores late device callbacks", () => {
   const gps = gpsHarness();
   gps.stop();
-  gps.success(deviceFix(47.92, 10));
+  gps.asked.quick.success(deviceFix(47.92, 10));
   assert.equal(gps.updates.length, 0);
   assert.equal(gps.completed.length, 0);
+  assert.equal(gps.asked.watch, undefined);
 });
 
-test("permission denied stops the watch and reports an explicit error", () => {
+test("permission denied ends at once and reports an explicit error", () => {
   const gps = gpsHarness();
-  gps.failure({ code: 1, message: "Denied" });
-  assert.deepEqual(gps.cleared, [17]);
-  assert.equal(gps.errors[0].code, 1);
+  gps.asked.quick.failure({ code: 1, message: "Denied" });
+  assert.deepEqual(gps.errors.map((error) => error.code), [1]);
+  assert.equal(gps.asked.watch, undefined);
 });
 
-test("no fresh device measurement produces an error, never a fallback coordinate", async () => {
+test("the precise request starts by itself when the quick one stays silent", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const gps = gpsHarness();
+    mock.timers.tick(2400);
+    assert.equal(gps.asked.watch, undefined);
+    mock.timers.tick(200);
+    assert.ok(gps.asked.watch);
+    gps.stop();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("reading the permission question does not use up the time for measuring", async () => {
   const gps = gpsHarness({ durationMs: 10 });
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(gps.errors.length, 0);
+  gps.asked.quick.success(deviceFix(47.92, 20));
+  assert.equal(gps.completed.length, 1);
+});
+
+test("no device measurement produces an error, never a fallback coordinate", async () => {
+  const gps = gpsHarness({ durationMs: 10 });
+  gps.asked.quick.failure({ code: 3, message: "Timeout" });
+  gps.asked.watch.failure({ code: 2, message: "Unavailable" });
+  await new Promise((resolve) => setTimeout(resolve, 40));
   assert.equal(gps.completed.length, 0);
   assert.equal(gps.errors[0].code, 3);
+});
+
+test("the help names the settings of the phone in the customer's hand", () => {
+  assert.match(locationHelp(1, "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Safari/604.1"), /Location Services/);
+  assert.match(locationHelp(1, "Mozilla/5.0 (Linux; Android 15) Chrome/140.0 Mobile"), /сайтын хаягийн/);
+  assert.match(locationHelp(2, "Mozilla/5.0 (Linux; Android 15) Chrome/140.0 Mobile"), /асаагаад/);
+  assert.match(locationHelp(1, "Mozilla/5.0 (Linux; Android 15) Chrome/140.0 Mobile [FB_IAB/FB4A]"), /Chrome эсвэл Safari/);
 });
 
 function fakeCamera(getStream) {

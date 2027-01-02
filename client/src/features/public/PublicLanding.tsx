@@ -6,7 +6,7 @@ import { useRef } from "react";
 import { createPortal } from "react-dom";
 import { createCameraSession } from "../../shared/cameraSession";
 import { fetchCityAddress } from "../../shared/cityAddress";
-import { fetchDetailedAddress, watchAccurateLocation } from "../../shared/deliveryLocation";
+import { fetchDetailedAddress, locationHelp, watchAccurateLocation } from "../../shared/deliveryLocation";
 import { gatewayFetch } from "../../shared/gatewayFetch";
 import { createResourceRefresh, RateLimitError } from "../../shared/resourceRefresh";
 
@@ -1053,6 +1053,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const [checkoutEmail, setCheckoutEmail] = useState("");
   const [checkoutPhone, setCheckoutPhone] = useState("");
   const [addressLookupLoading, setAddressLookupLoading] = useState(false);
+  const [locationImproving, setLocationImproving] = useState(false);
   const [addressError, setAddressError] = useState("");
   const [checkoutError, setCheckoutError] = useState("");
   const [notice, setNotice] = useState("");
@@ -1671,6 +1672,8 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
       return;
     }
 
+    // A later fix would change the address of this order and clear its QPay invoice.
+    stopLocating();
     setAddressError("");
     const paymentLabel = paymentMethods.find((method) => method.id === paymentMethod)?.label ?? "QPay";
     const deliveryAddressText = [addressText.trim(), addressUnit.trim()].filter(Boolean).join(" · ");
@@ -1869,12 +1872,13 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     }
   }
 
-  async function fillAddressFromPoint(point: GeoLocation) {
+  // Answers whether the address field is filled. A better fix whose lookup fails
+  // keeps what the first one gave.
+  async function fillAddressFromPoint(point: GeoLocation, filled: boolean) {
     addressLookupRef.current?.abort();
     const controller = new AbortController();
     addressLookupRef.current = controller;
     const timeout = window.setTimeout(() => controller.abort(), 12000);
-    setAddressLookupLoading(true);
     let found = "";
     try {
       // The map of the city comes with the app; the outside lookup is for the countryside.
@@ -1885,40 +1889,54 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     } finally {
       window.clearTimeout(timeout);
     }
-    if (addressLookupRef.current !== controller) return;
+    if (addressLookupRef.current !== controller) return filled;
+    setAddressLookupLoading(false);
+    setLoading(false);
+    if (!found && filled) return true;
     // Only replace text that we filled ourselves, never what the customer typed.
     const previous = autoAddressRef.current;
     autoAddressRef.current = found;
     setAddressText((current) => (!current.trim() || current === previous ? found : current));
     setAddressLabel(found || "Хаягийн нэр олдсонгүй. Дүүрэг, хороо, гудамжаа гараар бичнэ үү.");
+    return Boolean(found);
+  }
+
+  function stopLocating() {
+    stopGpsRef.current?.();
+    stopGpsRef.current = null;
+    addressLookupRef.current?.abort();
+    addressLookupRef.current = null;
+    setLocationImproving(false);
     setAddressLookupLoading(false);
-    setLoading(false);
   }
 
   function useCurrentLocation() {
     if (!navigator.geolocation) {
-      setNotice("Таны browser location дэмжихгүй байна. Хаягаа текстээр оруулна уу.");
+      setAddressError(locationHelp(2, navigator.userAgent));
       return;
     }
 
-    stopGpsRef.current?.();
-    addressLookupRef.current?.abort();
-    addressLookupRef.current = null;
+    stopLocating();
     setLoading(true);
     setAddressLookupLoading(true);
+    setLocationImproving(true);
     setAddressError("");
+    let filled = false;
     stopGpsRef.current = watchAccurateLocation({
       geolocation: navigator.geolocation,
-      onPosition: setLocation,
-      onComplete: (position) => {
+      onPosition: (position) => {
         setLocation(position);
+        void fillAddressFromPoint(position, filled).then((result) => { filled ||= result; });
+      },
+      onComplete: (position) => {
+        setLocationImproving(false);
         setNotice(Number(position.accuracy) > 100
           ? "GPS нарийвчлал муу байна. Хаягаа шалгаж засна уу."
           : "Хаягийг бөглөлөө. Буруу бол засаад, байр/тоотоо нэмээрэй.");
-        void fillAddressFromPoint(position);
       },
-      onError: () => {
-        setAddressError("GPS байршил авч чадсангүй. Зөвшөөрлөө шалгах эсвэл хаягаа текстээр оруулна уу.");
+      onError: (error) => {
+        setAddressError(locationHelp(error.code, navigator.userAgent));
+        setLocationImproving(false);
         setAddressLookupLoading(false);
         setLoading(false);
       },
@@ -3044,6 +3062,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                       <span role="status">
                         {!location ? "Байршлаа авна уу." : addressLabel === addressText ? "Хаягийг доор бөглөлөө." : addressLabel}
                         {location?.accuracy ? ` (±${Math.round(location.accuracy)} м)` : ""}
+                        {locationImproving && location && !addressLookupLoading ? " Нарийвчилж байна…" : ""}
                       </span>
                       {addressLookupLoading ? (
                         <div className="landing-address-loading" role="status">

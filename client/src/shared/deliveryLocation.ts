@@ -1,63 +1,138 @@
 export type DeliveryLocation = { latitude: number; longitude: number; accuracy?: number };
 
+type Fix = { latitude: number; longitude: number; accuracy: number; live: boolean };
+
+// Hands over the first position at once and better ones after it, until the fix
+// is exact or the time is up.
 export function watchAccurateLocation({
   geolocation,
   onPosition,
   onComplete,
   onError,
-  durationMs = 20_000,
+  durationMs = 15_000,
+  patienceMs = 60_000,
   now = Date.now,
 }: {
-  geolocation: Pick<Geolocation, "watchPosition" | "clearWatch">;
+  geolocation: Pick<Geolocation, "watchPosition" | "clearWatch" | "getCurrentPosition">;
   onPosition: (position: DeliveryLocation) => void;
   onComplete: (position: DeliveryLocation) => void;
   onError: (error: { code: number; message: string }) => void;
   durationMs?: number;
+  patienceMs?: number;
   now?: () => number;
 }) {
-  let best: DeliveryLocation | undefined;
+  let best: Fix | undefined;
+  let shown: Fix | undefined;
+  let newest: { time: number; at: number } | undefined;
   let closed = false;
   let watchId: number | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const startedAt = now();
+  let watchTimer: ReturnType<typeof setTimeout> | undefined;
+  let endTimer: ReturnType<typeof setTimeout> | undefined;
+  const failed = new Set<string>();
+
   function stop() {
     closed = true;
     if (watchId !== undefined) geolocation.clearWatch(watchId);
-    if (timer !== undefined) clearTimeout(timer);
+    clearTimeout(watchTimer);
+    clearTimeout(endTimer);
+  }
+  function endIn(ms: number) {
+    clearTimeout(endTimer);
+    endTimer = setTimeout(finish, ms);
+  }
+  function show(fix: Fix) {
+    shown = fix;
+    onPosition({ latitude: fix.latitude, longitude: fix.longitude, accuracy: fix.accuracy });
   }
   function finish() {
     if (closed) return;
     stop();
-    if (best) onComplete(best);
-    else onError({ code: 3, message: "Шинэ GPS хэмжилт авч чадсангүй." });
+    if (!best) {
+      onError({ code: 3, message: "Шинэ GPS хэмжилт авч чадсангүй." });
+      return;
+    }
+    if (best !== shown) show(best);
+    onComplete({ latitude: best.latitude, longitude: best.longitude, accuracy: best.accuracy });
   }
-  timer = setTimeout(finish, durationMs);
+
+  // A phone may first hand out the place it remembers. Its clock can also be
+  // minutes off the satellites', so an old time alone proves nothing: readings
+  // whose times advance with the clock are being measured now.
+  function isLive(time: number) {
+    const at = now();
+    const before = newest;
+    if (!before || time > before.time) newest = { time, at };
+    return at - time <= 10_000
+      || Boolean(before && time > before.time && Math.abs(at - before.at - (time - before.time)) < 3000);
+  }
+
+  function accept(position: GeolocationPosition) {
+    if (closed) return;
+    const { latitude, longitude, accuracy } = position.coords;
+    if (!validCoordinates({ latitude, longitude }) || !Number.isFinite(accuracy) || accuracy <= 0
+      || !Number.isFinite(position.timestamp)) return;
+    const live = isLive(position.timestamp);
+    if (!live && now() - position.timestamp > 120_000) return;
+    if (best && (live === best.live ? accuracy >= best.accuracy : best.live)) return;
+    if (!best) endIn(durationMs);
+    best = { latitude, longitude, accuracy, live };
+    if (live && accuracy <= 30) finish();
+    else if (!shown || shown.live !== live || accuracy <= shown.accuracy / 2) show(best);
+  }
+
+  function fail(source: string, error: { code: number; message: string }) {
+    if (closed) return;
+    if (error.code === 1) {
+      stop();
+      onError(error);
+      return;
+    }
+    // A fix can still follow a timeout, but rarely once both requests gave up.
+    failed.add(source);
+    if (failed.size === 2 && !best) endIn(Math.min(4000, durationMs));
+  }
+
+  function watch() {
+    if (closed || watchId !== undefined) return;
+    clearTimeout(watchTimer);
+    watchId = geolocation.watchPosition(accept, (error) => fail("watch", error), {
+      enableHighAccuracy: true, maximumAge: 0, timeout: durationMs,
+    });
+    if (closed) geolocation.clearWatch(watchId);
+  }
+
+  // The limits inside the requests start after the permission question; this one
+  // only ends a question that nobody answers.
+  endIn(patienceMs);
   try {
-    watchId = geolocation.watchPosition((position) => {
-      if (closed) return;
-      const point = {
-        latitude: position.coords.latitude, longitude: position.coords.longitude,
-        accuracy: position.coords.accuracy,
-      };
-      if (!validCoordinates(point) || !Number.isFinite(point.accuracy) || point.accuracy <= 0
-        || !Number.isFinite(position.timestamp) || position.timestamp < startedAt - 5000
-        || position.timestamp > now() + 5000) return;
-      if (!best || point.accuracy < Number(best.accuracy)) {
-        best = point;
-        onPosition(point);
-      }
-      if (point.accuracy <= 30) finish();
+    // Wi-Fi and cell towers answer within a second or two, also indoors where
+    // satellites do not. Asked first, because next to a precise request some
+    // phones use satellites for both.
+    geolocation.getCurrentPosition((position) => {
+      accept(position);
+      watch();
     }, (error) => {
-      if (closed) return;
-      if (error.code === 1) { stop(); onError(error); }
-      // A timeout or temporary unavailable fix can be followed by a better fix.
-    }, { enableHighAccuracy: true, maximumAge: 0, timeout: durationMs });
-    if (closed && watchId !== undefined) geolocation.clearWatch(watchId);
+      fail("quick", error);
+      watch();
+    }, { enableHighAccuracy: false, maximumAge: 60_000, timeout: 5000 });
+    if (!closed && watchId === undefined) watchTimer = setTimeout(watch, 2500);
   } catch {
     stop();
     onError({ code: 2, message: "Байршил авах боломжгүй байна." });
   }
   return stop;
+}
+
+// What the customer can do when the phone gives no position.
+export function locationHelp(code: number, userAgent: string) {
+  if (/FBAN|FBAV|FB_IAB|Instagram|Line\/|TikTok|musical_ly/i.test(userAgent)) {
+    return "Энэ апп дотор байршил авч чадсангүй. Линкээ Chrome эсвэл Safari дээр нээгээд дахин дарна уу.";
+  }
+  if (code !== 1) return "Байршил авч чадсангүй. Утасныхаа байршлыг (Location/GPS) асаагаад дахин дарна уу.";
+  if (/iPhone|iPad/.test(userAgent)) {
+    return "Байршлын зөвшөөрөл хаалттай байна. Settings → Privacy & Security → Location Services → Safari Websites-ийг “While Using” болгоод дахин дарна уу.";
+  }
+  return "Байршлын зөвшөөрөл хаалттай байна. Дээр сайтын хаягийн зүүн талын тэмдэг дээр дараад Location (Байршил)-ийг зөвшөөрөөд дахин дарна уу.";
 }
 
 export function validCoordinates(location: DeliveryLocation) {
