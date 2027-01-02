@@ -10,6 +10,7 @@ import {
   register,
   receiveQpayCallback,
   showCurrentCustomerTracking,
+  showKnownAddress,
   updateProfile,
 } from "../controllers/customer.controller.js";
 import { listCustomerNotifications, markCustomerNotificationsRead } from "../controllers/notification.controller.js";
@@ -20,6 +21,8 @@ export function registerCustomerRoutes(app, { basePath = "/api/customer" } = {})
   app.post(`${basePath}/profile`, requireAuth, asyncHandler(updateProfile));
   // Public: browsing the market never requires login. Only checkout does.
   app.get(`${basePath}/stores`, asyncHandler(listStores));
+  // A POST, so that the customer's position stays out of addresses and logs.
+  app.post(`${basePath}/addresses/known`, requireAuth, asyncHandler(showKnownAddress));
   app.post(`${basePath}/orders`, requireAuth, asyncHandler(createOrder));
   app.post(`${basePath}/payments/qpay/callback`, asyncHandler(receiveQpayCallback));
   app.get(`${basePath}/payments/qpay/callback`, asyncHandler(receiveQpayCallback));

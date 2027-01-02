@@ -5,7 +5,7 @@
 //
 //   node scripts/build-address-map.mjs [folder that keeps the download]
 //
-// Data: © OpenStreetMap contributors, ODbL.
+// Data: © OpenStreetMap contributors, ODbL. Khoroo borders: khoroo-map, 0BSD.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -27,8 +27,10 @@ const queries = {
   buildings: `[bbox:${city}];(nwr["addr:housenumber"];nwr["addr:housename"];nwr[building][name];);out tags geom;`,
   pois: `[bbox:${city}];(nwr[amenity][name];nwr[shop][name];nwr[leisure][name];nwr[tourism][name];nwr[healthcare][name];nwr[highway=bus_stop][name];nwr[railway=station][name];);out tags center;`,
   areas: `[bbox:${city}];(wr[place][name];wr[landuse][name];nwr[amenity~"${landmarkKinds}"][name];nwr[shop=mall][name];);out tags geom;`,
-  districts: `;rel(id:14669142,14669143,14669144,14669145,14669146,14669147,14669148);out geom;`,
 };
+// OpenStreetMap has no khoroo borders. These are the 204 khoroos of today; where
+// the map writes a khoroo on a building, they agree except for split khoroos.
+const khorooBorders = "https://raw.githubusercontent.com/Tuvshin-Level/khoroo-map/bb1bf18f27e57d7a5aa7fe6d4a17234b40e162c1/khoroos.json";
 
 async function load(name) {
   const file = path.join(download, `${name}.json`);
@@ -48,6 +50,17 @@ async function load(name) {
     }
   }
   return JSON.parse(readFileSync(file, "utf8")).elements;
+}
+
+async function loadKhoroos() {
+  const file = path.join(download, "khoroos.json");
+  if (!existsSync(file)) {
+    const response = await fetch(khorooBorders);
+    if (!response.ok) throw new Error(`khoroos: the server answered ${response.status}`);
+    mkdirSync(download, { recursive: true });
+    writeFileSync(file, await response.text());
+  }
+  return JSON.parse(readFileSync(file, "utf8"));
 }
 
 // ------------------------------------------------------------------- names
@@ -202,11 +215,9 @@ const roads = await load("roads");
 const buildings = await load("buildings");
 const pois = await load("pois");
 const areas = await load("areas");
-const districts = (await load("districts")).map((relation) => ({
-  name: clean(relation.tags.name),
-  borders: relation.members.filter((member) => member.geometry).map((member) => member.geometry.map(toMetres)),
-}));
-const districtAt = (point) => Math.max(0, districts.findIndex((district) => isInside(point, district.borders)) + 1);
+const khoroos = (await loadKhoroos()).flatMap(({ district, khoroo_number: number, geometry }) => (
+  geometry.coordinates.map(([border]) => ({ district, number, shape: simplify(border.map(([lon, lat]) => toMetres({ lat, lon })), 4) }))
+));
 
 const roadStreets = roads.map((road) => streetName(road.tags["name:mn"] ?? road.tags.name));
 const addressStreets = buildings.map((building) => building.tags["addr:street"] && streetName(building.tags["addr:street"]));
@@ -303,9 +314,9 @@ for (let row = Math.floor(south / cellLat); row * cellLat < north; row += 1) {
     };
     const cell = {
       buildings: found.buildings.filter(({ shape }) => near(shape))
-        .map(({ name, street, shape }) => [name, streetIndex(street), districtAt(middle(shape)), flat(shape, origin)]),
+        .map(({ name, street, shape }) => [name, streetIndex(street), flat(shape, origin)]),
       places: found.places.filter(({ shape }) => near(shape))
-        .map(({ name, handicap, shape }) => [name, handicap, districtAt(middle(shape)), flat(shape, origin)]),
+        .map(({ name, handicap, shape }) => [name, handicap, flat(shape, origin)]),
       // Long roads are cut to the part that matters here.
       roads: found.roads.flatMap(({ street, shape }) => {
         const parts = [];
@@ -318,7 +329,9 @@ for (let row = Math.floor(south / cellLat); row * cellLat < north; row += 1) {
       }),
     };
     if (!cell.buildings.length && !cell.places.length && !cell.roads.length) continue;
-    const text = JSON.stringify({ districts: ["", ...districts.map((district) => `${district.name} дүүрэг`)], streets, ...cell });
+    cell.estates = estates.filter(({ shape }) => near(shape)).map(({ name, shape }) => [name, flat(simplify(shape, 5), origin)]);
+    cell.khoroos = khoroos.filter(({ shape }) => near(shape)).map(({ district, number, shape }) => [district, number, flat(shape, origin)]);
+    const text = JSON.stringify({ streets, ...cell });
     writeFileSync(path.join(output, `${row}-${column}.json`), text);
     files += 1;
     bytes += Buffer.byteLength(text);

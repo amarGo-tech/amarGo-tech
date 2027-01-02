@@ -16,8 +16,9 @@ import { otpMatches } from "@deliverhub/server-platform/security/otp";
 import { createNotificationFromEvent } from "@deliverhub/server-platform/notifications/notification-center";
 import { orderRatings, saveCourierRating } from "@deliverhub/server-platform/ratings/courier-ratings";
 import { customerEventBus } from "../messaging.js";
-import { findCustomerOrderHistory, findCustomerWithLatestOrder, findDeliveredOrder } from "../repositories/customer.repository.js";
+import { findAddressesAround, findCustomerOrderHistory, findCustomerWithLatestOrder, findDeliveredOrder } from "../repositories/customer.repository.js";
 import { formatTrackingTime, maskPhone } from "../utils/customer-formatting.js";
+import { knownAddress } from "../utils/known-address.js";
 import { checkQpayInvoice, createQpayInvoice, isQpayConfigured } from "./qpay.service.js";
 
 const demoTenantSlug = "deliverhub-public";
@@ -999,6 +1000,14 @@ export async function listCustomerOrderHistory(userId, { limit = 10 } = {}) {
       };
     }),
   };
+}
+
+export async function findKnownAddress(userId, input = {}) {
+  const point = { latitude: Number(input.latitude), longitude: Number(input.longitude) };
+  if (!(Math.abs(point.latitude) <= 85) || !(Math.abs(point.longitude) <= 180)) {
+    throw createHttpError(400, "Байршил буруу байна.");
+  }
+  return knownAddress(await findAddressesAround(userId, point, 120), { userId, ...point });
 }
 
 export async function rateDelivery(userId, orderId, input = {}) {

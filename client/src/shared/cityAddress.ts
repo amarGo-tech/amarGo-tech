@@ -5,11 +5,12 @@ import type { DeliveryLocation } from "./deliveryLocation";
 // point, a line, or a closed outline.
 type Shape = number[];
 export type CityCell = {
-  districts: string[];
   streets: string[];
   roads: Array<[street: number, shape: Shape]>;
-  buildings: Array<[name: string, street: number, district: number, shape: Shape]>;
-  places: Array<[name: string, handicap: number, district: number, shape: Shape]>;
+  buildings: Array<[name: string, street: number, shape: Shape]>;
+  places: Array<[name: string, handicap: number, shape: Shape]>;
+  estates: Array<[name: string, shape: Shape]>;
+  khoroos: Array<[district: string, number: number, shape: Shape]>;
 };
 
 const cellLat = 0.05;
@@ -87,44 +88,60 @@ function nearest<T extends unknown[]>(items: T[], x: number, y: number, handicap
   return best;
 }
 
-// Street, building and best known landmark around a GPS fix, most exact first.
-export function describeCityPoint(cell: CityCell, location: DeliveryLocation) {
+// What customers wrote at this spot before; see known-address.js of the customer service.
+export type KnownAddress = { estate: string; building: string; khoroo: number | null };
+
+// "Баянзүрх дүүрэг, 16-р хороо, Дандар баатарын гудамж, 38А байр". Without a
+// building number at this spot, the best known place beside it is named.
+export function describeCityPoint(cell: CityCell, location: DeliveryLocation, known?: KnownAddress) {
   const { x, y } = cellOf(location);
   const accuracy = location.accuracy ?? 0;
   const building = nearest(cell.buildings, x, y);
   const landmark = nearest(cell.places, x, y, ([, handicap]) => handicap);
   const road = nearest(cell.roads, x, y);
-  const district = cell.districts[(building && (!landmark || building.metres < landmark.metres) ? building : landmark)?.item[2] ?? 0];
+  // Neighbouring borders do not meet exactly; in a gap the closest one counts.
+  const khoroo = nearest(cell.khoroos, x, y);
 
-  const parts: string[] = [];
-  const closeBuilding = building && building.metres <= 150;
-  // "Ривер гарден, 12-р байр" already names the estate.
-  const closeLandmark = landmark && landmark.score <= 250 && !(closeBuilding && building.item[0].startsWith(landmark.item[0])) ? landmark : undefined;
-  // Next door is certain only as far as the fix itself is.
-  const atBuilding = closeBuilding && accuracy <= 50 && building.metres <= Math.max(15, Math.min(accuracy, 30));
+  const near: string[] = [];
   // A rough fix (a laptop, say) only says which neighbourhood this is.
-  if (accuracy <= 500) {
-    const ownStreet = closeBuilding ? cell.streets[building.item[1]] : undefined;
+  const rough = accuracy > 500;
+  // Next door is certain only as far as the fix itself is.
+  const atBuilding = building && accuracy <= 50 && building.metres <= Math.max(20, Math.min(accuracy * 1.5, 35));
+  const buildingName = known?.building || (atBuilding ? building.item[0] : "");
+  if (!rough) {
+    const ownStreet = building && building.metres <= 150 ? cell.streets[building.item[1]] : undefined;
     const street = ownStreet ?? (road && road.metres <= 200 ? cell.streets[road.item[0]] : undefined);
-    if (street) parts.push(street);
-    if (atBuilding) parts.push(building.item[0]);
-    else if (closeBuilding) parts.push(closeLandmark ? `${building.item[0]}, ${closeLandmark.item[0]} хоёрын ойролцоо` : nearPhrase(building.item[0]));
+    if (street) near.push(street);
   }
-  if (closeLandmark) {
-    if (atBuilding || !closeBuilding || accuracy > 500) parts.push(nearPhrase(closeLandmark.item[0]));
-  } else if (!closeBuilding) {
-    const anchor = building && (!landmark || building.metres < landmark.metres) ? building : landmark;
-    if (anchor && anchor.metres <= 2000) {
-      parts.push(accuracy <= 500 ? awayPhrase(anchor.item[0], anchor.item[3], anchor.metres, x, y) : nearPhrase(anchor.item[0]));
+  const ownEstate = rough ? undefined : cell.estates.find(([, shape]) => metresTo(shape, x, y) === 0)?.[0];
+  const estate = known?.estate || ownEstate || "";
+  // "Ривер гарден, 12-р байр" already names the estate.
+  if (estate && !buildingName.toLowerCase().includes(estate.toLowerCase().split(" ")[0])) near.push(estate);
+  if (buildingName) near.push(buildingName);
+
+  if (!known?.building && !known?.estate) {
+    if (landmark && landmark.score <= 250) {
+      if (landmark.item[0] !== estate && !buildingName.startsWith(landmark.item[0])) near.push(nearPhrase(landmark.item[0]));
+    } else if (!buildingName && !estate) {
+      const anchor = building && (!landmark || building.metres < landmark.metres) ? building : landmark;
+      if (anchor && anchor.metres <= 2000) {
+        near.push(rough || anchor.metres <= 150 ? nearPhrase(anchor.item[0]) : awayPhrase(anchor.item[0], anchor.item[2], anchor.metres, x, y));
+      }
     }
   }
-  if (!parts.length) return "";
-  return [...new Set([...parts, district, "Улаанбаатар"])].filter(Boolean).join(", ");
+  if (!near.length) return "";
+  const area = khoroo && khoroo.metres <= 100
+    ? [`${khoroo.item[0]} дүүрэг`, accuracy <= 300 ? `${known?.khoroo ?? khoroo.item[1]}-р хороо` : ""]
+    : [];
+  return [...new Set([...area, ...near])].filter(Boolean).join(", ");
 }
 
-// Empty outside the city, where no file was published.
-export async function fetchCityAddress(location: DeliveryLocation, signal: AbortSignal, fetchImpl: typeof fetch = fetch) {
+// Whether an address says which building it is, not only what is beside it.
+export const namesBuilding = (address: string) => /(?:байр|тоот)(?=\s*(?:,|$))/i.test(address);
+
+// Nothing outside the city, where no file was published.
+export async function fetchCityCell(location: DeliveryLocation, signal: AbortSignal, fetchImpl: typeof fetch = fetch) {
   const response = await fetchImpl(cellOf(location).file, { signal });
-  if (!response.ok || !(response.headers.get("content-type") ?? "").includes("json")) return "";
-  return describeCityPoint(await response.json() as CityCell, location);
+  if (!response.ok || !(response.headers.get("content-type") ?? "").includes("json")) return null;
+  return await response.json() as CityCell;
 }

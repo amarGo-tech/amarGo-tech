@@ -5,7 +5,7 @@ import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { useRef } from "react";
 import { createPortal } from "react-dom";
 import { createCameraSession } from "../../shared/cameraSession";
-import { fetchCityAddress } from "../../shared/cityAddress";
+import { describeCityPoint, fetchCityCell, namesBuilding, type KnownAddress } from "../../shared/cityAddress";
 import { fetchDetailedAddress, locationHelp, watchAccurateLocation } from "../../shared/deliveryLocation";
 import { gatewayFetch } from "../../shared/gatewayFetch";
 import { createResourceRefresh, RateLimitError } from "../../shared/resourceRefresh";
@@ -1046,6 +1046,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
   const stopGpsRef = useRef<(() => void) | null>(null);
   const addressLookupRef = useRef<AbortController | null>(null);
   const autoAddressRef = useRef("");
+  const knownAddressRef = useRef<KnownAddress | null>(null);
   useEffect(() => () => {
     stopGpsRef.current?.();
     addressLookupRef.current?.abort();
@@ -1879,26 +1880,38 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     const controller = new AbortController();
     addressLookupRef.current = controller;
     const timeout = window.setTimeout(() => controller.abort(), 12000);
-    let found = "";
+    // Only text that we filled ourselves is replaced, never what the customer typed.
+    const show = (text: string) => {
+      const previous = autoAddressRef.current;
+      autoAddressRef.current = text;
+      setAddressText((current) => (!current.trim() || current === previous ? text : current));
+      setAddressLabel(text || "Хаягийн нэр олдсонгүй. Дүүрэг, хороо, гудамжаа гараар бичнэ үү.");
+    };
+    // Asked at the same time: what customers wrote here before names the building
+    // where the map does not.
+    const asked = session
+      ? apiPost<KnownAddress & { unit: string }>("/customer/addresses/known", { latitude: point.latitude, longitude: point.longitude }, session.token).catch(() => null)
+      : Promise.resolve(null);
     try {
       // The map of the city comes with the app; the outside lookup is for the countryside.
-      found = await fetchCityAddress(point, controller.signal).catch(() => "")
-        || await fetchDetailedAddress(point, controller.signal);
-    } catch {
-      found = "";
+      const cell = await fetchCityCell(point, controller.signal).catch(() => null);
+      const describe = (known?: KnownAddress | null) => (cell ? describeCityPoint(cell, point, known ?? undefined) : "");
+      const found = describe(knownAddressRef.current) || await fetchDetailedAddress(point, controller.signal).catch(() => "");
+      if (addressLookupRef.current !== controller) return filled;
+      setAddressLookupLoading(false);
+      setLoading(false);
+      if (found || !filled) show(found);
+
+      const known = await asked;
+      if (addressLookupRef.current !== controller || !known) return filled || Boolean(found);
+      knownAddressRef.current = known;
+      const exact = describe(known) || [found, known.estate, known.building].filter(Boolean).join(", ");
+      if (exact && exact !== found) show(exact);
+      if (known.unit) setAddressUnit((current) => (current.trim() ? current : known.unit));
+      return filled || Boolean(exact);
     } finally {
       window.clearTimeout(timeout);
     }
-    if (addressLookupRef.current !== controller) return filled;
-    setAddressLookupLoading(false);
-    setLoading(false);
-    if (!found && filled) return true;
-    // Only replace text that we filled ourselves, never what the customer typed.
-    const previous = autoAddressRef.current;
-    autoAddressRef.current = found;
-    setAddressText((current) => (!current.trim() || current === previous ? found : current));
-    setAddressLabel(found || "Хаягийн нэр олдсонгүй. Дүүрэг, хороо, гудамжаа гараар бичнэ үү.");
-    return Boolean(found);
   }
 
   function stopLocating() {
@@ -1921,6 +1934,7 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
     setAddressLookupLoading(true);
     setLocationImproving(true);
     setAddressError("");
+    knownAddressRef.current = null;
     let filled = false;
     stopGpsRef.current = watchAccurateLocation({
       geolocation: navigator.geolocation,
@@ -3084,12 +3098,15 @@ export function PublicLanding({ page = "home", onNavigateHome, onNavigateMarket,
                             <small>Газрын зураг: © <a href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">OpenStreetMap</a></small>
                           </label>
                           <label>
-                            Байр, орц, тоот
+                            Хотхон, байр, орц, тоот
                             <input
                               value={addressUnit}
                               onChange={(event) => setAddressUnit(event.target.value)}
-                              placeholder="12-р байр, 3-р орц, 45 тоот"
+                              placeholder="Өнөр хотхон, 12/3 байр, 45 тоот"
                             />
+                            {location && addressText.trim() && !namesBuilding(addressText) && !namesBuilding(addressUnit) ? (
+                              <small>Энэ байрны дугаар газрын зурагт алга. Хотхон, байраа нэг удаа бичээрэй, дараагийн захиалгад өөрөө бөглөгдөнө.</small>
+                            ) : null}
                           </label>
                       {addressError ? <p role="alert">{addressError}</p> : null}
                     </section>

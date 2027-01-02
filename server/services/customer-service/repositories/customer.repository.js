@@ -53,6 +53,25 @@ export async function findCustomerOrderHistory(userId, { limit = 10 } = {}) {
   });
 }
 
+// Where customers were, and what they wrote, when they ordered around this point.
+export async function findAddressesAround(userId, { latitude, longitude }, metres) {
+  const lat = metres / 111_195;
+  const lng = lat / Math.cos(latitude * Math.PI / 180);
+  const where = {
+    latitude: { gte: latitude - lat, lte: latitude + lat },
+    longitude: { gte: longitude - lng, lte: longitude + lng },
+  };
+  const query = {
+    orderBy: { id: "desc" },
+    select: { address: true, latitude: true, longitude: true, customer: { select: { userId: true } } },
+  };
+  const [own, others] = await Promise.all([
+    prisma.customerAddress.findMany({ ...query, where: { ...where, customer: { userId } }, take: 20 }),
+    prisma.customerAddress.findMany({ ...query, where: { ...where, customer: { userId: { not: userId } } }, take: 200 }),
+  ]);
+  return [...own, ...others].map(({ customer, ...row }) => ({ ...row, userId: customer.userId }));
+}
+
 export async function findDeliveredOrder(userId, orderId) {
   return prisma.order.findFirst({
     where: { id: orderId, customer: { userId } },

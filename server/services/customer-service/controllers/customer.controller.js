@@ -2,6 +2,7 @@ import { userIdFromRequest } from "@deliverhub/server-platform/http/request-cont
 import {
   confirmQpayPayment,
   createCustomerOrder,
+  findKnownAddress,
   getCurrentCustomerTracking,
   listCustomerOrderHistory,
   listCustomerStores,
@@ -21,6 +22,10 @@ export async function login(request, response) {
 
 export async function updateProfile(request, response) {
   response.json(await updateCustomerProfile(userIdFromRequest(request), request.body));
+}
+
+export async function showKnownAddress(request, response) {
+  response.json(await findKnownAddress(userIdFromRequest(request), request.body));
 }
 
 export async function createOrder(request, response) {
